@@ -1620,8 +1620,10 @@ function pfSan(o){if(!o||typeof o!=='object')return null;var r=function(v,lo,hi,
   g:r(o.g,-1,WEAPONS.length-1,-1),a:r(o.a,0,ABL_N.length-1,0),u:r(o.u,0,ABL_N.length-1,2),sk:r(o.sk,0,SKINS.length-1,0),bs:r(o.bs,0,BSKINS.length-1,0)}}
 function pvGet(i){try{if(ON.role==='host')return i===0?pfSan(myProf()):pfSan((onOpenG()[i-1]||{}).pf);return pfSan(((ON.lob&&ON.lob.pf)||[])[i])}catch(e){return null}}
 function pvOpen(i){var pf=pvGet(i);if(!pf){toast('PROFILE NOT AVAILABLE');try{sfx('locked')}catch(e){}return}
+ pvShowData(onNm(i)||('PLAYER '+(i+1)),pf)}
+function pvShowData(name,pf){if(!pf){toast('PROFILE NOT AVAILABLE');try{sfx('locked')}catch(e){}return}
  try{
-  $('pvname').textContent=onNm(i)||('PLAYER '+(i+1));
+  $('pvname').textContent=name||'PLAYER';
   var sv0=mmArmCtx,sk0=skinSel;try{mmArmCtx=$('pvav').getContext('2d');skinSel=pf.sk;mmBSkinPrev(pf.bs)}catch(e){}finally{mmArmCtx=sv0;skinSel=sk0}
   $('pvavt').innerHTML='HAT: '+SKINS[pf.sk].n.toUpperCase()+'<br>OUTFIT: '+BSKINS[pf.bs].n.toUpperCase();
   var gc=$('pvgun').getContext('2d'),sv=x;gc.setTransform(1,0,0,1,0,0);gc.clearRect(0,0,72,30);
@@ -2667,7 +2669,7 @@ function loop(n){
  guTick(dt);
  if(gmode==='duel'||(gmode==='endless'&&!stageOn)){duelMedTick(dt);srvTick(dt);fxIc()}else if(stageOn)fxIc();
  planeTick(dt);iceTick(dt);skyTick(dt);lavaTick(dt);boatTick(dt);shockTick(dt);craneTick(dt);
- if(TUT.on)tutTick(dt);else if(stageOn)stageTick(dt);else if(gmode==='endless'&&toSpawn===0&&foes.length===0&&!freeze&&upGate(dt)){sfx('wave');wave++;try{$('w').textContent=wave}catch(e){}dailyMax('wave',wave);try{waveRevive()}catch(e){}toSpawn=Math.round((2+wave)*(1+.7*(np-1)));if(wave%5===0){bossPend=true;toSpawn=Math.ceil(toSpawn/2)+1}spawnT=1.5;waveSwap();ui()}
+ if(TUT.on)tutTick(dt);else if(stageOn)stageTick(dt);else if(gmode==='endless'&&toSpawn===0&&foes.length===0&&!freeze&&upGate(dt)){sfx('wave');wave++;bestWaveSave(wave);try{$('w').textContent=wave}catch(e){}dailyMax('wave',wave);try{waveRevive()}catch(e){}toSpawn=Math.round((2+wave)*(1+.7*(np-1)));if(wave%5===0){bossPend=true;toSpawn=Math.ceil(toSpawn/2)+1}spawnT=1.5;waveSwap();ui()}
  eui();if(flash>0)flash-=dt;if(shake>0)shake-=dt;P.mf-=dt;foes.forEach(function(f){f.mf-=dt});allies.forEach(function(f){f.mf-=dt});
  if(bossIntro){bossIntro.t+=dt;if(bossIntro.t>=bossIntro.d){bossIntro=null;if(!(countT>0))freeze=false}}
  if(countT>0){countT-=dt;if(countT<=0){countT=0;freeze=false;banner='';cdText='GO!';goT=.7;sfx('wave')}else{var cn=Math.ceil(countT);cdText=''+cn;if(cn!==cdN){cdN=cn;sfx('cock')}}}
@@ -3818,6 +3820,7 @@ var MMMAIN=[
  {id:'tut',t:'TUTORIAL',s:'LEARN THE BASICS'},
  {id:'arm',t:'ARMORY',s:'PICK YOUR WEAPON'},
  {id:'profile',t:'PROFILE',s:'KILLS - AVATAR - LOADOUT'},
+ {id:'lb',t:'LEADERBOARD',s:'KILLS - GOLD - WAVES - DUEL WAVES'},
  {id:'daily',t:'DAILY TASKS',s:'EARN BONUS GOLD'},
  {id:'opts',t:'OPTIONS',s:'SOUND AND GAMEPLAY'},
  {id:'music',t:'MUSIC PLAYER',s:'LISTEN TO THE SONGS'},
@@ -3852,9 +3855,10 @@ function mmBack(){if(RNG.arm){RNG.arm=0;mmSnd('back');mmGo(function(){mmHide();r
 
 // ---- online (Photon Realtime JS SDK): host a room, up to 7 friends join with its code. The host picks ENDLESS CO-OP or a DUEL, adds CPUs and starts the match.
 // The host runs the whole real game; guests send their controls and draw what the host sends back.
-var PHOTON_APP_ID='a75b7685-5252-4288-aacb-1affe6c82df2',PHOTON_VER='1.0',PHOTON_REGION='us',PHOTON_EV=1;
-var ON={lock:false,peer:null,lbc:null,hostNr:0,conn:null,G:[],role:'',tmr:0,pingT:0,id:0,up:false,sel:'host',rtt:0,lob:null,cfg:{m:'endless',map:0,fmt:0,rv:1,cpu:0,dif:2}},
- ON_URLS=['https://cdn.jsdelivr.net/npm/photon-javascript-sdk@0.0.3/lib/Photon-Javascript_SDK.min.js','https://unpkg.com/photon-javascript-sdk@0.0.3/lib/Photon-Javascript_SDK.min.js'],ON_CHARS='ABCDEFGHJKMNPQRSTUVWXYZ23456789',ON_MAXG=7,ONFMT=['FREE FOR ALL','TEAMS','HUMANS VS CPUS'],ONL=[];
+// ---- DEDICATED SERVER URL: deployed Render WebSocket server
+var SRV_URL='wss://stixelshot-server.onrender.com';
+var ON={lock:false,peer:null,ws:null,conn:null,G:[],role:'',tmr:0,pingT:0,id:0,up:false,sel:'host',rtt:0,lob:null,cfg:{m:'endless',map:0,fmt:0,rv:1,cpu:0,dif:2}},
+ ON_CHARS='ABCDEFGHJKMNPQRSTUVWXYZ23456789',ON_MAXG=7,ONFMT=['FREE FOR ALL','TEAMS','HUMANS VS CPUS'],ONL=[];
 
 // ---- ONLINE ROOM ON THE REAL MENU. The host walks the normal Mode > Map > Players screens; guests see the same Players screen (read-only except their own gun).
 // dwOn: 0 = not in a room, 1 = hosting a room, 2 = guest in a room
@@ -3889,14 +3893,13 @@ function onLeave(){fmStop();dwOn=0;onStop();mmSnd('back');mmGo(function(){mmShow
 function onSet(m){$('onstat').textContent=m}
 function onClearErr(){$('onerr').classList.add('hide')}
 function onOpenG(){return ON.G.filter(function(g){return g.ok})}
-function onStop(){clearInterval(ON.regT);dirUnreg(ON.code);ON.code='';ON.id++;clearTimeout(ON.tmr);clearInterval(ON.pingT);dwOn=0;if(ON.snap)onSnapLoad();
- ON.G.forEach(function(g){try{g.c.close()}catch(e){}});ON.G=[];
- try{if(ON.lbc&&ON.lbc.isJoinedToRoom())ON.lbc.leaveRoom()}catch(e){}
- ON.conn=ON.peer=null;ON.hostNr=0;ON.role='';ON.up=false;ON.lob=null;ON.wait=0;ON.rtt=0;$('oncodebox').classList.add('hide');$('onping').textContent=''}
+function onStop(){clearInterval(ON.regT);ON.code='';ON.id++;clearTimeout(ON.tmr);clearInterval(ON.pingT);dwOn=0;if(ON.snap)onSnapLoad();
+ ON.G=[];try{if(ON.ws&&ON.ws.readyState===1)ON.ws.send(JSON.stringify({t:'leave'}))}catch(e){}
+ ON.conn=ON.peer=null;ON.role='';ON.up=false;ON.lob=null;ON.wait=0;$('oncodebox').classList.add('hide');$('onping').textContent=''}
 function onReset(){ON.myMv=-1;fmStop();onStop();onClearErr();$('oncodein').value='';$('oncodein').blur();ON.sel='host';onSet('HOST A ROOM OR JOIN ONE FROM THE LIST');onRender()}
 function onErr(a,b){if(cqErr(a,b))return;fmStop();if(NET.on&&run){netCleanup();mmShow('online')}dwOn=0;if(mmS==='duel'||mmS==='mode')mmShow('online');var id=ON.id;onStop();ON.id=id+1;$('onerr1').textContent=a;$('onerr2').textContent=b;$('onerr').classList.remove('hide');onSet('');ON.sel='host';onRender();sfx('locked');toast(a)}
-function onFail(err){var t=err&&err.type;if(FM.on&&FM.joining&&fmJoinFail())return;if(t==='peer-unavailable'||t===32758)return onErr('ROOM NOT FOUND','CHECK THE CODE AND TRY AGAIN');if(t===32765)return onErr('ROOM IS FULL','THIS ROOM ALREADY HAS 8 PLAYERS');if(t===32764)return onErr('ROOM CLOSED','THAT ROOM IS NO LONGER OPEN');if(t===32757)return onErr('SERVER FULL','MAX 20 PLAYERS REACHED - TRY AGAIN SOON');onErr('CANNOT CONNECT TO SERVER',navigator.onLine===false?'YOU APPEAR TO BE OFFLINE':'CHECK YOUR INTERNET CONNECTION AND TRY AGAIN')}
-function onLoadLib(cb){if(window.Photon&&window.Photon.LoadBalancing)return cb(true);var i=0;(function next(){if(i>=ON_URLS.length)return cb(false);var sc=document.createElement('script');sc.src=ON_URLS[i++];sc.onload=function(){(window.Photon&&window.Photon.LoadBalancing)?cb(true):next()};sc.onerror=function(){sc.remove();next()};document.head.appendChild(sc)})()}
+function onFail(err){var t=err&&err.type;if(FM.on&&FM.joining&&fmJoinFail())return;if(t==='notfound'||t===32758)return onErr('ROOM NOT FOUND','CHECK THE CODE AND TRY AGAIN');if(t==='full'||t===32765)return onErr('ROOM IS FULL','THIS ROOM ALREADY HAS 8 PLAYERS');if(t===32764)return onErr('ROOM CLOSED','THAT ROOM IS NO LONGER OPEN');onErr('CANNOT CONNECT TO SERVER',navigator.onLine===false?'YOU APPEAR TO BE OFFLINE':'MAKE SURE THE DEDICATED SERVER IS RUNNING AT '+SRV_URL)}
+function onLoadLib(cb){srvEnsure(function(ws){cb(!!ws)})}
 function onNP(n){return n+' PLAYER'+(n>1?'S':'')}
 
 // ---- lobby screen: roster + host options (everything is a navigable list so keyboard, mouse and controller all work)
@@ -3954,10 +3957,11 @@ function onRender(){
 function mmOnUi(){onRender()}
 function onEnter(){if(ON.role&&ON.peer)onRender();else onReset();DIR.cache=[];DIR.got=0;DIR.fails=0;dirStart();if(FM.auto){FM.auto=0;if(!ON.role)onFind()}}
 function onCfg(){var C=ON.cfg,cap=C.m==='endless'?4:8;C.cpu=Math.max(0,Math.min(C.cpu|0,cap-1-onOpenG().length))}
-function onLobPush(){if(ON.role!=='host')return;onSlots();var G=onOpenG(),pl=[wi].concat(G.map(function(g){return g.wi})),C=onCfgNow(),sl=onSlotData();ON.cfg=C;
- G.forEach(function(g,j){try{g.c.send({t:'lob',cd:(CQ.on?(CQ.cd|0):0),qs:(CQ.on&&CQ.q?CQ.sz:0),qw:(CQ.on&&CQ.q&&CQ.w)?1:0,cm:((!NET.on&&!(dwOn===1&&mmS==='duel'))?1:0),pl:pl,cfg:C,me:j+1,sl:sl,nm:[nsan(uname)].concat(G.map(function(q){return q.n||''})),pf:[myProf()].concat(G.map(function(q){return q.pf||null})),vt:[ON.myMv>=0?ON.myMv:-1].concat(G.map(function(q){return q.mv>=0?q.mv:-1}))})}catch(e){}})}
-function onLobSend(){if(ON.role!=='host')return;try{var tt=onNH()+(ON.cfg.cpu|0);if(!mapOk(ON.cfg.map,tt))ON.cfg.map=mapFirstOk(tt,ON.cfg.map)}catch(e){}setTimeout(dirReg,60);if(dwOn===1&&mmS==='duel'){dwRender();return}onLobPush();if(dwOn!==1)onRender();onBar()}
-function onSendHi(){var c=ON.conn;if(c&&c.open)try{c.send({t:'hi',wi:wi,sk:skinSel,bs:bskSel,n:uname,pf:myProf(),mv:(ON.myMv>=0?ON.myMv:-1)})}catch(e){}}
+function onLobPush(){if(ON.role!=='host')return;onSlots();var C=onCfgNow();ON.cfg=C;
+ if(ON.ws&&ON.ws.readyState===1){try{ON.ws.send(JSON.stringify({t:'cfg',cfg:C,cd:(CQ.on?(CQ.cd|0):0),qs:(CQ.on&&CQ.q?CQ.sz:0),qw:(CQ.on&&CQ.q&&CQ.w)?1:0,q:FM.mm?1:0,cm:((!NET.on&&!(dwOn===1&&mmS==='duel'))?1:0)}))}catch(e){}}
+ onSendHi()}
+function onLobSend(){if(ON.role!=='host')return;try{var tt=onNH()+(ON.cfg.cpu|0);if(!mapOk(ON.cfg.map,tt))ON.cfg.map=mapFirstOk(tt,ON.cfg.map)}catch(e){}if(dwOn===1&&mmS==='duel'){onLobPush();dwRender();return}onLobPush();if(dwOn!==1)onRender();onBar()}
+function onSendHi(){if(ON.ws&&ON.ws.readyState===1)try{ON.ws.send(JSON.stringify({t:'hi',wi:wi,sk:skinSel,bs:bskSel,n:uname,pf:myProf(),mv:(ON.myMv>=0?ON.myMv:-1),lo:loOk(0)}))}catch(e){}}
 
 // ---- ROOM LOCK: the lock button (top-left, next to the connection chip) makes a room CODE-ONLY. A locked room is not put in the public room list, so friends must type its code.
 // It works before hosting (click it, or UP from HOST GAME) and while hosting (button or the L key on the Mode / Players screens).
@@ -3968,9 +3972,9 @@ function onLockOk(){return !!ON&&((mmS==='online'&&ON.role!=='join')||(dwOn===1&
 function onLockUi(){var b=$('onlock'),on=ON.lock?1:0;if(b.getAttribute('data-s')!==''+on){b.setAttribute('data-s',''+on);b.innerHTML=ON_LK[on]}
  b.classList.toggle('on',!!on);b.title=on?'CODE REQUIRED - YOUR ROOM IS HIDDEN FROM THE ROOM LIST (CLICK OR PRESS L TO UNLOCK)':'ROOM IS LISTED - CLICK OR PRESS L TO REQUIRE A CODE';b.setAttribute('aria-label',b.title)}
 function onLockShow(){var b=$('onlock');if(!b)return;var s=onLockOk();b.classList.toggle('hide',!s);if(s)onLockUi();if(mmS!=='online')b.classList.remove('sel')}
-function dirHide(code){if(ON.role==='host'&&ON.lbc&&ON.lbc.isJoinedToRoom()){try{ON.lbc.myRoom().setIsVisible(false)}catch(e){}}}
+function dirHide(code){}
 function onLockToggle(){ON.lock=!ON.lock;onLockUi();
- if(ON.role==='host'&&ON.up&&ON.code){if(ON.lock)dirHide(ON.code);else dirReg()}
+ if(ON.role==='host'&&ON.up&&ON.ws&&ON.ws.readyState===1){try{ON.ws.send(JSON.stringify({t:'lock',lock:ON.lock}))}catch(e){}}
  toast(ON.lock?'CODE REQUIRED - ROOM HIDDEN FROM THE LIST':'ROOM IS IN THE ROOM LIST');
  onBar();if(mmS==='online')onRender();if(typeof mmPromptRefresh==='function')mmPromptRefresh()}
 (function(){var b=$('onlock');
@@ -3980,10 +3984,60 @@ function onLockToggle(){ON.lock=!ON.lock;onLockUi();
  addEventListener('keydown',function(e){if(e.repeat||e.ctrlKey||e.metaKey||e.altKey||mmLoading)return;if(e.key!=='l'&&e.key!=='L')return;var t=e.target&&e.target.tagName;if(t==='INPUT'||t==='TEXTAREA')return;if(!onLockOk())return;e.preventDefault();mmSnd('ok');onLockToggle()},true)})();
 
 function pingMs(){
- if(ON.role==='join'&&ON.rtt>0)return ON.rtt|0;
- try{if(ON.lbc&&typeof ON.lbc.getRtt==='function'){var r=ON.lbc.getRtt()|0;if(r>0)return r}}catch(e){}
- return (ON.rtt|0)||0;
+ if(ON.rtt>0)return ON.rtt|0;
+ return 0;
 }
+var LB={on:0,tab:'kills',kills:[],gold:[],wave:[],dw:[],got:0},bestWave=0;
+(function(){try{bestWave=Math.max(0,Math.round(+localStorage.getItem('stixelshot.bestwave')||0))}catch(e){}})();
+function bestWaveSave(w){if((w|0)>bestWave){bestWave=w|0;try{localStorage.setItem('stixelshot.bestwave',String(bestWave))}catch(e){}}}
+function lbId(){
+ var k='stixelshot.lbid',v='';
+ try{v=localStorage.getItem(k)||''}catch(e){}
+ if(!v){v='p'+Math.random().toString(36).slice(2,10)+Date.now().toString(36);try{localStorage.setItem(k,v)}catch(e){}}
+ return v;
+}
+function lbSync(){
+ if(!ON.ws||ON.ws.readyState!==1)return;
+ try{ON.ws.send(JSON.stringify({t:'lb_set',id:lbId(),n:nsan(uname)||'PLAYER',k:KILLS.t|0,g:gold|0,w:bestWave|0,dw:(DWV&&DWV.best)|0,pf:myProf()}))}catch(e){}
+}
+function lbRender(){
+ var box=$('lblist');if(!box)return;
+ $('lbtk').classList.toggle('on',LB.tab==='kills');
+ $('lbtg').classList.toggle('on',LB.tab==='gold');
+ if($('lbtw'))$('lbtw').classList.toggle('on',LB.tab==='wave');
+ if($('lbtd'))$('lbtd').classList.toggle('on',LB.tab==='dw');
+ var arr=LB.tab==='kills'?LB.kills:LB.tab==='gold'?LB.gold:LB.tab==='wave'?LB.wave:LB.dw,me=nsan(uname).toUpperCase(),myId=lbId();
+ if(!LB.got){box.innerHTML='<div class="emp">LOADING LEADERBOARD...</div>';return}
+ if(!arr.length){box.innerHTML='<div class="emp">NO SCORES YET - SET A USERNAME IN PROFILE AND PLAY!</div>';return}
+ box.innerHTML='';
+ arr.forEach(function(r,i){
+  var isMe=(r.id&&r.id===myId)||(me&&r.n===me);
+  var d=document.createElement('div');d.className='lbr'+(isMe?' you':'');
+  d.title='CLICK TO VIEW PROFILE';
+  var val=LB.tab==='kills'?fmtG(r.v)+' KILLS':LB.tab==='gold'?fmtG(r.v)+' GOLD':LB.tab==='wave'?'WAVE '+fmtG(r.v):fmtG(r.v)+' WINS';
+  d.innerHTML='<b>#'+(i+1)+'</b><span></span><em>'+val+'</em>';
+  d.querySelector('span').textContent=r.n;
+  d.onclick=function(){var pf=pfSan(r.pf);if(!pf){toast('PROFILE NOT AVAILABLE');try{sfx('locked')}catch(e){}return}mmSnd('ok');pvShowData(r.n,pf)};
+  box.appendChild(d);
+ });
+}
+function lbOpen(){
+ LB.on=1;LB.got=0;$('lbmod').classList.remove('hide');lbRender();
+ srvEnsure(function(ws){
+  if(!ws||ws.readyState!==1){$('lblist').innerHTML='<div class="emp">COULD NOT REACH SERVER</div>';return}
+  lbSync();
+  try{ws.send(JSON.stringify({t:'lb_get'}))}catch(e){}
+ });
+}
+function lbClose(){LB.on=0;$('lbmod').classList.add('hide');try{mmSnd('back')}catch(e){}}
+(function(){
+ if($('lbtk'))$('lbtk').onclick=function(){LB.tab='kills';mmSnd('mv');lbRender()};
+ if($('lbtg'))$('lbtg').onclick=function(){LB.tab='gold';mmSnd('mv');lbRender()};
+ if($('lbtw'))$('lbtw').onclick=function(){LB.tab='wave';mmSnd('mv');lbRender()};
+ if($('lbtd'))$('lbtd').onclick=function(){LB.tab='dw';mmSnd('mv');lbRender()};
+ if($('lbx'))$('lbx').onclick=lbClose;
+ addEventListener('keydown',function(e){if(LB.on&&e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();lbClose()}},true);
+})();
 function pingUi(){
  var el=$('pinghud');if(!el)return;
  var show=!!(run&&NET.on);
@@ -3996,132 +4050,93 @@ function pingUi(){
  if(ON.role&&txt){$('onping').textContent=txt;onBar()}
 }
 setInterval(pingUi,1000);
-// ---- connecting (Photon Realtime): host accepts up to 7 guests (8 players total), guest joins with the 5 letter code
-function phMakeConn(targetNr,toHost){
- var conn={open:true,actorNr:targetNr,send:function(d){
-  if(!conn.open||!ON.lbc||!ON.lbc.isJoinedToRoom())return;
-  var opts=toHost?{receivers:Photon.LoadBalancing.Constants.ReceiverGroup.MasterClient}:{targetActors:[targetNr]};
-  try{ON.lbc.raiseEvent(PHOTON_EV,d,opts)}catch(e){}
- },close:function(){conn.open=false}};
- return conn;
-}
-function onAcceptActor(actor,my){
- if(!actor||actor.isLocal||my!==ON.id)return;
- if(ON.G.some(function(x){return x.actorNr===actor.actorNr&&!x.dead}))return;
- var c=phMakeConn(actor.actorNr);
- var full=ON.G.length>=(CQ.on?(CQ.sz?Math.min(ON_MAXG,cqNeed(CQ.sz)-1):3):ON_MAXG);
- if(full){try{c.send({t:'rej',why:'full'})}catch(e){}return}
- var g={c:c,actorNr:actor.actorNr,ok:true,wi:0,sk:0,bs:0,rtt:0,left:false,dead:false,inT:performance.now(),inp:{mv:0,jump:0,av:0,sh:0,rl:0,dash:0,ang:null}};
- ON.G.push(g);
- fmDone();
- if(NET.on){try{c.send({t:'wait'})}catch(e){}toast('A PLAYER JOINED THE LOBBY');return}
- mmSnd('go');var n=onOpenG().length;onSet(onNP(n)+' CONNECTED! PRESS START MATCH');if(n===1)ON.sel='start';if(dwOn)toast('PLAYER '+(n+1)+' JOINED');onLobSend();dirReg()
-}
-function onDrop(g,my){
- if(my!==ON.id||!g||g.dead)return;g.dead=true;var i=ON.G.indexOf(g);if(i>=0)ON.G.splice(i,1);try{g.c.close()}catch(e){}
- if(NET.on&&NET.role==='host'){netGuestLeft(g);return}
- var n=onOpenG().length;onSet(n?onNP(n)+' CONNECTED! PRESS START MATCH':'PLAYER LEFT. WAITING FOR PLAYERS TO JOIN...');if(dwOn&&g.ok)toast('A PLAYER LEFT');onLobSend();dirReg()
+// ---- connecting (Dedicated Node.js WebSocket Server): all players connect as guests
+function srvConn(){
+ var c={open:true,send:function(d){
+  if(!c.open||!ON.ws||ON.ws.readyState!==1)return;
+  try{ON.ws.send(JSON.stringify(d))}catch(e){}
+ },close:function(){c.open=false}};
+ return c;
 }
 function onWireGuestOpen(my){
- if(my!==ON.id)return;clearTimeout(ON.tmr);fmDone();onSet('CONNECTED! WAITING FOR THE HOST TO START...');mmSnd('go');ON.sel='gun';onSendHi();
- var ping=function(){var c=ON.conn;if(c&&c.open)try{c.send({t:'ping',s:Date.now(),r:ON.rtt})}catch(e){}};ping();clearInterval(ON.pingT);ON.pingT=setInterval(ping,2000);onRender();onToSetup()
+ if(my!==ON.id)return;clearTimeout(ON.tmr);fmDone();onSet('CONNECTED! WAITING FOR THE HOST TO START...');mmSnd('go');ON.sel='gun';onSendHi();onRender();onToSetup()
 }
 
-// ---- ROOM LIST & PHOTON CLIENT: uses Photon's built-in lobby room list (onRoomList / onRoomListUpdate)
-var DIR={cache:[],got:0,fails:0,t:0,findCb:null,wait:[],busy:0,hostRetry:null,lastProps:''};
+var DIR={cache:[],got:0,fails:0,t:0,findCb:null,wait:[],busy:0,pingT:0};
 function dirClean(r){if(!r||typeof r!=='object'||typeof r.c!=='string'||!/^[A-Z0-9]{5}$/.test(r.c))return null;var mp=Math.round(+r.map);return{c:r.c,m:r.m==='duel'?'duel':'endless',map:(mp>=0&&mp<MAPS.length)?mp:0,n:Math.max(1,Math.min(8,Math.round(+r.n)||1)),g:r.g?1:0,q:r.q?1:0,qs:Math.max(0,Math.min(5,Math.round(+r.qs)||0)),qw:Math.max(0,Math.min(99999,Math.round(+r.qw)||0)),ts:Date.now()}}
-function phProp(r,k){try{if(r.getCustomProperty)return r.getCustomProperty(k)}catch(e){}return (r._customProperties&&r._customProperties[k]!==undefined)?r._customProperties[k]:undefined}
-function phRoomsToDir(rooms){
- return (rooms||[]).map(function(r){
-  return dirClean({c:r.name,m:phProp(r,'m'),map:phProp(r,'map'),n:r.playerCount,g:phProp(r,'g'),q:phProp(r,'q'),qs:phProp(r,'qs'),qw:phProp(r,'qw')})
- }).filter(Boolean);
-}
 function dirSet(l){DIR.cache=l.slice(0,40).map(dirClean).filter(Boolean).sort(function(a,b){return ((a.n>=8)-(b.n>=8))||(b.n-a.n)});DIR.got=1;DIR.fails=0;var fcb=DIR.findCb;if(fcb){DIR.findCb=null;fcb(DIR.cache.slice())}onRooms()}
-function phFlush(ok){var w=DIR.wait;DIR.wait=[];DIR.busy=0;w.forEach(function(fn){try{fn(ok?ON.lbc:null)}catch(e){}})}
-function phEnsure(cb){
- if(ON.lbc&&ON.lbc.isInLobby()){cb(ON.lbc);return}
+function phFlush(ok){var w=DIR.wait;DIR.wait=[];DIR.busy=0;w.forEach(function(fn){try{fn(ok?ON.ws:null)}catch(e){}})}
+function srvEnsure(cb){
+ if(ON.ws&&ON.ws.readyState===1){cb(ON.ws);return}
  DIR.wait.push(cb);
  if(DIR.busy)return;
  DIR.busy=1;
- onLoadLib(function(ok){
-  if(!ok){DIR.fails=9;phFlush(false);onRooms();return}
-  var LBC=Photon.LoadBalancing.LoadBalancingClient;
-  if(!ON.lbc){
-   var lbc=new LBC(Photon.ConnectionProtocol.Wss,PHOTON_APP_ID,PHOTON_VER);
-   ON.lbc=lbc;
-   lbc.onError=function(code,msg){
-    ON.lastErr=code;
-    if(code===32766&&DIR.hostRetry){var fn=DIR.hostRetry;DIR.hostRetry=null;fn();return}
-    if(DIR.wait.length){DIR.fails++;phFlush(false)}
-    if(ON.role==='host'||ON.role==='join')onFail({type:code})
-   };
-   lbc.onStateChange=function(st){
-    if(st===LBC.State.JoinedLobby){
-     DIR.fails=0;
-     if(lbc.availableRooms)dirSet(phRoomsToDir(lbc.availableRooms()));
-     phFlush(true);
-    }else if(st===LBC.State.Joined){
-     var my=ON.id;
-     if(ON.role==='host'){
-      clearTimeout(ON.tmr);ON.up=true;ON.peer=lbc;ON.code=lbc.myRoom().name;DIR.lastProps='';
-      clearInterval(ON.regT);ON.regT=setInterval(dirReg,6000);dirReg();
-      $('oncode').textContent=ON.code;onSet('WAITING FOR PLAYERS TO JOIN...');ON.sel='mode';onRender();onToSetup();
-     }else if(ON.role==='join'){
-      ON.peer=lbc;ON.hostNr=lbc.myRoomMasterActorNr();ON.conn=phMakeConn(ON.hostNr,true);
-      onWireGuestOpen(my);
-     }
-    }else if(st===LBC.State.Disconnected||st===LBC.State.Error){
-     if(DIR.wait.length){DIR.fails++;phFlush(false)}
-     if(ON.role==='host'||ON.role==='join'){
-      if(ON.up||(ON.conn&&ON.conn.open))onErr('DISCONNECTED','THE CONNECTION TO THE SERVER DROPPED');
-      else onFail();
-     }
-    }
-   };
-   lbc.onRoomList=function(rooms){dirSet(phRoomsToDir(rooms))};
-   lbc.onRoomListUpdate=function(){if(lbc.availableRooms)dirSet(phRoomsToDir(lbc.availableRooms()))};
-   lbc.onActorJoin=function(actor){if(ON.role==='host')onAcceptActor(actor,ON.id)};
-   lbc.onActorLeave=function(actor){
-    if(!actor||actor.isLocal)return;
-    if(ON.role==='host'){
-     var g=null;for(var i=0;i<ON.G.length;i++)if(ON.G[i].actorNr===actor.actorNr&&!ON.G[i].dead){g=ON.G[i];break}
-     if(g)onDrop(g,ON.id);
-    }else if(ON.role==='join'&&actor.actorNr===ON.hostNr){
-     onErr('DISCONNECTED','THE HOST CLOSED THE ROOM OR THE CONNECTION DROPPED');
-    }
-   };
-   lbc.onEvent=function(code,d,actorNr){
-    if(code!==PHOTON_EV||!d)return;
-    if(ON.role==='host'){
-     var g=null;for(var i=0;i<ON.G.length;i++)if(ON.G[i].actorNr===actorNr&&!ON.G[i].dead){g=ON.G[i];break}
-     if(g)netMsgHost(d,g);
-    }else if(ON.role==='join'){
-     netMsgGuest(d);
-    }
-   };
+ var ws;
+ try{ws=new WebSocket(SRV_URL)}catch(e){DIR.fails++;phFlush(false);return}
+ ON.ws=ws;
+ var to=setTimeout(function(){if(ws.readyState!==1){try{ws.close()}catch(e){}DIR.fails++;phFlush(false)}},25000);
+ ws.onopen=function(){
+  clearTimeout(to);DIR.fails=0;
+  clearInterval(DIR.pingT);
+  DIR.pingT=setInterval(function(){if(ws.readyState===1)try{ws.send(JSON.stringify({t:'ping',s:Date.now()}))}catch(e){}},2000);
+  try{ws.send(JSON.stringify({t:'ping',s:Date.now()}))}catch(e){}
+  lbSync();
+  phFlush(true);
+ };
+ ws.onmessage=function(ev){
+  var d;try{d=JSON.parse(ev.data)}catch(e){return}
+  if(!d||typeof d!=='object')return;
+  if(d.t==='pong'){ON.rtt=Math.max(0,Date.now()-d.s);return}
+  if(d.t==='rooms'&&Array.isArray(d.l)){dirSet(d.l);return}
+  if(d.t==='lb'){LB.kills=d.kills||[];LB.gold=d.gold||[];LB.wave=d.wave||[];LB.dw=d.dw||[];LB.got=1;lbRender();return}
+  if(d.t==='hosted'){
+   clearTimeout(ON.tmr);fmDone();ON.up=true;ON.peer=ws;ON.conn=srvConn();ON.code=d.code;
+   $('oncode').textContent=ON.code;onSet('WAITING FOR PLAYERS TO JOIN...');ON.sel='mode';onRender();onToSetup();return;
   }
-  if(!ON.lbc.isConnectedToMaster()&&!ON.lbc.isConnectedToNameServer()){
-   try{ON.lbc.connectToRegionMaster(PHOTON_REGION)}catch(e){DIR.fails++;phFlush(false)}
+  if(d.t==='joined'){
+   ON.peer=ws;ON.conn=srvConn();ON.code=d.code;onWireGuestOpen(ON.id);return;
   }
- });
+  if(d.t==='role'&&d.leader){
+   ON.role='host';ON.up=true;if(dwOn===2)dwOn=1;onRender();return;
+  }
+  if(d.t==='rej'){onFail({type:d.why||'notfound'});return}
+  if(d.t==='lob'){
+   ON.wait=0;ON.lob=d;
+   if(ON.role==='host'){
+    var pl=d.pl||[wi],nm=d.nm||[nsan(uname)],pf=d.pf||[myProf()],vt=d.vt||[-1];
+    ON.G=[];
+    for(var k=1;k<pl.length;k++)ON.G.push({ok:true,wi:pl[k]|0,sk:0,bs:0,n:nm[k]||'',pf:pf[k]||null,mv:vt[k]!==undefined?vt[k]:-1,c:srvConn()});
+    if(!NET.on){if(dwOn===1&&mmS==='duel'){if(dwStep!==0){ON._fromLob=1;dwRender();ON._fromLob=0}}else onRender();onBar()}
+    return;
+   }
+  }
+  netMsgGuest(d);
+ };
+ ws.onclose=function(){
+  clearTimeout(to);clearInterval(DIR.pingT);
+  if(ON.ws===ws)ON.ws=null;
+  if(DIR.wait.length){DIR.fails++;phFlush(false)}
+  if(ON.role==='host'||ON.role==='join'){
+   if(ON.up||(ON.conn&&ON.conn.open))onErr('DISCONNECTED','THE CONNECTION TO THE SERVER DROPPED');
+   else onFail();
+  }
+ };
+ ws.onerror=function(){};
 }
-function dirPoll(){phEnsure(function(lbc){if(lbc&&lbc.availableRooms)dirSet(phRoomsToDir(lbc.availableRooms()))})}
-function phRoomProps(){return{m:(ON.cfg&&ON.cfg.m)==='duel'?'duel':'endless',map:(ON.cfg&&ON.cfg.map)|0,n:1+onOpenG().length,g:(NET.on&&run)?1:0,q:FM.mm?1:0,qs:CQ.on?CQ.sz:0,qw:(CQ.on&&CQ.w)?mutWeek()+1:0}}
-function dirReg(){
- if(ON.role!=='host'||!ON.up||!ON.lbc||!ON.lbc.isJoinedToRoom())return;
- var rm=ON.lbc.myRoom(),vis=!ON.lock&&!(CQ.on&&!CQ.q),pr=phRoomProps(),key=vis+'|'+JSON.stringify(pr);
- if(key===DIR.lastProps)return;DIR.lastProps=key;
- try{rm.setIsVisible(vis);rm.setCustomProperties(pr)}catch(e){}
-}
-function dirUnreg(code){DIR.lastProps='';dirHide(code)}
+function phEnsure(cb){srvEnsure(cb)}
+function dirPoll(){srvEnsure(function(ws){if(ws&&ws.readyState===1)try{ws.send(JSON.stringify({t:'list'}))}catch(e){}})}
+function dirReg(){onLobPush()}
+function dirUnreg(){}
 function dirStart(){if(!DIR.t)DIR.t=setInterval(function(){if(mmS==='online'&&!ON.role)dirPoll()},4000);dirPoll()}
 function onRooms(){if(mmS==='online'&&!ON.role)onRender()}
 
-// ---- FIND GAME (random matchmaking). Uses Photon's room list:
-// 1) look for an open public room (rooms made by Find Game first) and join it; 2) if nobody is waiting, open a room and let the next player find it.
 function dirGet(cb){
- var done=0,to=setTimeout(function(){if(!done){done=1;cb(null)}},7000);
- phEnsure(function(lbc){if(done)return;done=1;clearTimeout(to);cb(lbc&&lbc.availableRooms?phRoomsToDir(lbc.availableRooms()):null)})
+ var done=0,to=setTimeout(function(){if(!done){done=1;DIR.findCb=null;cb(null)}},7000);
+ srvEnsure(function(ws){
+  if(!ws||ws.readyState!==1){if(!done){done=1;clearTimeout(to);cb(null)}return}
+  DIR.findCb=function(l){if(done)return;done=1;clearTimeout(to);cb(l)};
+  try{ws.send(JSON.stringify({t:'list'}))}catch(e){}
+ });
 }
 function fmPick(l){var ok=(l||[]).filter(function(r){return !r.g&&!FM.bad[r.c]&&(CQ.on?(r.qs===CQ.sz&&(r.qw|0)===cqWk()&&r.n<cqNeed(CQ.sz)):(!r.qs&&r.n<(r.m==='endless'?4:8)))});
  var q=ok.filter(function(r){return r.q}),pool=q.length?q:ok;return pool.length?pool[Math.floor(Math.random()*pool.length)]:null}
@@ -4142,30 +4157,25 @@ function onFind(){if(FM.on){fmStop();onStop();mmGo(function(){mmShow('onmode')})
 function onHost(){
  onStop();onClearErr();var my=ON.id;ON.role='host';ON.cfg.m=gmode;ON.cfg.map=mapSel;ON.up=false;onSet('CONNECTING TO SERVER...');onRender();
  ON.tmr=setTimeout(function(){if(my===ON.id)onFail()},12000);
- function open(tries,lbc){
-  if(my!==ON.id||!lbc)return;
-  var code='';for(var i=0;i<5;i++)code+=ON_CHARS[Math.floor(Math.random()*ON_CHARS.length)];
-  DIR.hostRetry=tries<4?function(){open(tries+1,lbc)}:null;
-  var vis=!ON.lock&&!(CQ.on&&!CQ.q),cap=CQ.on?(CQ.sz?cqNeed(CQ.sz):4):8;
-  try{
-   lbc.createRoom(code,{isVisible:vis,isOpen:true,maxPlayers:cap,customGameProperties:phRoomProps(),propsListedInLobby:['m','map','n','g','q','qs','qw']});
-  }catch(e){DIR.hostRetry=null;onFail(e)}
- }
- phEnsure(function(lbc){if(my!==ON.id)return;if(!lbc)return onFail();open(0,lbc)})
+ srvEnsure(function(ws){
+  if(my!==ON.id)return;if(!ws||ws.readyState!==1)return onFail();
+  var vis=ON.lock||!!(CQ.on&&!CQ.q);
+  try{ws.send(JSON.stringify({t:'host',lock:vis,cfg:ON.cfg,q:FM.mm?1:0,qs:CQ.on?CQ.sz:0,qw:(CQ.on&&CQ.w)?mutWeek()+1:0,hi:{wi:wi,sk:skinSel,bs:bskSel,n:uname,pf:myProf(),mv:(ON.myMv>=0?ON.myMv:-1),lo:loOk(0)}}))}catch(e){onFail(e)}
+ });
 }
 function onJoin(cc){
  var code=(typeof cc==='string'?cc:$('oncodein').value).trim().toUpperCase();if(code.length<5){toast('ENTER THE 5 LETTER CODE');sfx('locked');return}
  onStop();onClearErr();var my=ON.id;ON.role='join';onSet('CONNECTING TO SERVER...');onRender();
  ON.tmr=setTimeout(function(){if(my===ON.id)onFail()},12000);
- phEnsure(function(lbc){
-  if(my!==ON.id)return;if(!lbc)return onFail();
+ srvEnsure(function(ws){
+  if(my!==ON.id)return;if(!ws||ws.readyState!==1)return onFail();
   onSet('FINDING ROOM '+code+'...');
-  try{lbc.joinRoom(code)}catch(e){onFail(e)}
- })
+  try{ws.send(JSON.stringify({t:'join',code:code,hi:{wi:wi,sk:skinSel,bs:bskSel,n:uname,pf:myProf(),mv:(ON.myMv>=0?ON.myMv:-1),lo:loOk(0)}}))}catch(e){onFail(e)}
+ });
 }
 
 // ---- messages
-function netCleanIn(o){var m=o.mv>0?1:o.mv<0?-1:0,a=o.av>0?1:o.av<0?-1:0,an=(typeof o.ang==='number'&&isFinite(o.ang))?Math.max(-7,Math.min(7,o.ang)):null;return{mv:m,jump:o.jump?1:0,av:a,sh:o.sh?1:0,rl:o.rl?1:0,dash:o.dash?1:0,ang:an}}
+function netCleanIn(o){var m=o.mv>0?1:o.mv<0?-1:0,a=o.av>0?1:o.av<0?-1:0,an=(typeof o.ang==='number'&&isFinite(o.ang))?Math.max(-7,Math.min(7,o.ang)):null;return{mv:m,jump:o.jump?1:0,av:a,sh:o.sh?1:0,rl:o.rl?1:0,dash:o.dash?1:0,ab1:o.ab1?1:0,ab2:o.ab2?1:0,ang:an}}
 function netMsgHost(d,g){var t=d.t;if(g)g.inT=performance.now();
  if(t==='ping'){try{g.c.send({t:'pong',s:d.s})}catch(e){}g.rtt=Math.max(0,Math.min(9999,+d.r||0));var m=0;onOpenG().forEach(function(x){m=Math.max(m,x.rtt)});$('onping').textContent=m?'PING '+m+' MS':'';onBar()}
  else if(t==='hi'){var w=Math.round(+d.wi),sk=Math.round(+d.sk),bs=Math.round(+d.bs);g.wi=(w>=0&&w<WEAPONS.length)?w:0;g.sk=(sk>=0&&sk<SKINS.length)?sk:0;g.bs=(bs>=0&&bs<BSKINS.length)?bs:0;g.n=nsan(d.n);g.pf=pfSan(d.pf);var mv_=Math.round(+d.mv);g.mv=(mv_>=0&&mv_<MAPS.length)?mv_:-1;if(!NET.on)onLobSend()}
@@ -4189,29 +4199,53 @@ function netHostGo(){
  if(ON.role!=='host'||NET.on||(mmS!=='online'&&!(dwOn===1&&mmS==='duel')))return;
  if(CQ.on)cqPre();
  var G=onOpenG();
- var real=dwOn===1;if(real)onSlots();var C=real?onCfgNow():ON.cfg,endl=C.m==='endless',cap=endl?4:8,nh=1+G.length,nc=Math.max(0,Math.min(C.cpu|0,cap-nh)),n=nh+nc,i;if(endl&&nh>4){toast('ENDLESS CO-OP IS UP TO 4 PLAYERS - SWITCH TO DUEL');sfx('locked');return}if(!endl&&n<2){nc=1;n=2}
+ var real=dwOn===1;if(real)onSlots();var C=real?onCfgNow():ON.cfg,endl=C.m==='endless',cap=endl?4:8,nh=1+G.length,nc=Math.max(0,Math.min(C.cpu|0,cap-nh)),n=nh+nc;if(endl&&nh>4){toast('ENDLESS CO-OP IS UP TO 4 PLAYERS - SWITCH TO DUEL');sfx('locked');return}if(!endl&&n<2){nc=1;n=2}
  var vw=voteWinner(n);if(vw>=0){C.map=vw;if(real)selMap(vw);else ON.cfg.map=vw;try{toast('MAP VOTE: '+MAPS[vw].n.toUpperCase()+' WINS')}catch(e){}}
  if(!mapOk(C.map,n)){var fm=mapFirstOk(n,C.map);C.map=fm;if(real)selMap(fm);else ON.cfg.map=fm}
- NET.bak={hum:hum.slice(),tms:tms.slice(),rv:revDuel,ff:duelFF,sty:duelStyle,gm:gmode,np:np,npD:npD,npE:npE,wi:wi,map:mapSel,hgun:hgun.slice(),dfs:dfs.slice()};
- NET.on=true;NET.role='host';NET.seq=0;NET.q=[];NET.nid=0;NET.G=G;NET.me=0;NET.nms=[nsan(uname)].concat(G.map(function(q){return q.n||''}));
- G.forEach(function(g){g.inp={mv:0,jump:0,av:0,sh:0,rl:0,dash:0,ang:null};g.inT=performance.now();g.left=false});
- setMode(C.m);np=n;if(endl)npE=n;else npD=n;
- for(i=0;i<8;i++){hum[i]=i<nh?1:0;if(!real){hgun[i]=-1;dfs[i]=C.dif}}
- G.forEach(function(g,j){hgun[j+1]=g.wi});
- if(endl){for(i=0;i<8;i++)tms[i]=i}
- else if(!real){var f=C.fmt;if(f===2&&nc===0)f=0;for(i=0;i<8;i++)tms[i]=f===0?i:f===1?i%2:(i<nh?0:1)}
- revDuel=!!C.rv;duelStyle=C.sty?'stocks':'rounds';loadMap(C.map);
- mmSnd('go');
- mmGo(function(){start();NET.mu=mutQ()?MUTS.indexOf(mutCur()):-1;if(NET.mu>=0)setTimeout(function(){try{toastL(mutTxt(NET.mu),4500)}catch(e){}},700);
-  var cos=[[skinSel,bskSel]];for(var ci=1;ci<np;ci++)cos.push(ci<=G.length?[G[ci-1].sk,G[ci-1].bs]:fitFor(ci));
-  G.forEach(function(g,j){try{g.c.send({t:'go',m:gmode,map:mapSel,WW:WW,WB:WB,plats:plats,me:j+1,np:np,hum:hum.slice(0,np),tms:tms.slice(0,np),rv:revDuel?1:0,sty:duelStyle==='stocks'?1:0,cos:cos,nms:NET.nms,mu:(mutQ()?MUTS.indexOf(mutCur()):-1)})}catch(e){}})})}
+ C.cpu=nc;C.mu=(mutQ()?MUTS.indexOf(mutCur()):-1);
+ if(ON.ws&&ON.ws.readyState===1){try{ON.ws.send(JSON.stringify({t:'start',cfg:C}))}catch(e){}}
+}
 function netSendMap(){NET.G.forEach(function(g){if(g.left)return;try{g.c.send({t:'map',map:mapSel,WW:WW,WB:WB,plats:plats})}catch(e){}})}
 function netGold(slot,n){var g=NET.G[slot-1];if(g&&!g.left&&g.c.open)try{g.c.send({t:'gold',n:n})}catch(e){}}
 function netEnt(e,k,nowT){var isP=e===P;if(!e.nid)e.nid=++NET.nid;
  var fl=(e.dead?1:0)|(e.fin?2:0)|(e.gone?4:0)|(e.g?8:0)|((e.hum||isP)?16:0)|(e.eb?32:0)|(e.dh?64:0)|(e.pc?128:0),u=isP?0:((e.cpu||e.hum)?e.id:-1);
  return[e.nid,k,u,Math.round(e.x),Math.round(e.y),Math.round(e.vx||0),Math.round(e.vy||0),e.hp>0?Math.ceil(e.hp):0,e.mx||100,e.dir>0?1:-1,Math.round((e.ang||0)*100),Math.round((e.t||0)*20),fl,
   Math.round((e.dsh||0)*100),Math.round(Math.max(0,e.mf||0)*100),Math.round((e.md||0)*100),Math.round((isP?reloading:(e.rel||0))*100),isP?ammo[wi]:(e.am||0),isP?wi:(e.gk||0),Math.round((e.nh||0)*10),Math.round((e.dT||0)*10),Math.round((e.rvp||0)*100),
-  e.acT?Math.max(0,Math.round(e.acT-nowT)):0,e.tm===undefined?0:e.tm,k===1?(e.col||(e.team?'#29adff':'#ff004d')):'',e.ug?UPK_L.map(function(q){return e.ug[q]|0}).join('.'):'',Math.round((e.gup||0)*100),e.schg?Math.round((e.sch||0)*10)+1:0]}
+  e.acT?Math.max(0,Math.round(e.acT-nowT)):0,e.tm===undefined?0:e.tm,k===1?(e.col||(e.team?'#29adff':'#ff004d')):'',e.ug?UPK_L.map(function(q){return e.ug[q]|0}).join('.'):'',Math.round((e.gup||0)*100),e.schg?Math.round((e.sch||0)*10)+1:0,
+  ((e.abI>0?1:0)|(e.ghT>0?2:0)|(e.odT>0?4:0)|(e.spT>0?8:0)|(e.slm>0?16:0)|(e.abHl>0?32:0)),Math.round((e.jpT!==undefined?e.jpT:0)*10)]}
+function ablSnap(){
+ if(!ablActive())return null;
+ var cds={};
+ ablUsers().forEach(function(u){var a=ab(u);cds[ablKey(u)]={p:a.pick,c:a.cd.map(function(v){return Math.round((v||0)*10)/10})}});
+ return{
+  g:ABL.g.map(function(g){return[Math.round(g.x),Math.round(g.y),g.k|0,Math.round(g.f*100)]}),
+  tu:ABL.turs.map(function(T){return[Math.round(T.x),Math.round(T.y),Math.round((T.ang||0)*100),Math.round(T.t*10),(T.o&&T.o.col)||'']}),
+  mn:ABL.mines.map(function(m){return[Math.round(m.x),Math.round(m.y),m.arm>0?1:0,(m.o&&m.o.col)||'']}),
+  tr:ABL.traps.map(function(m){return[Math.round(m.x),Math.round(m.y),m.arm>0?1:0,m.cl>0?1:0,(m.o&&m.o.col)||'']}),
+  st:ABL.stas.map(function(T){return[Math.round(T.x),Math.round(T.y),Math.round(T.t*10)]}),
+  fi:ABL.fires.map(function(F){return[Math.round(F.x),Math.round(F.y),F.w|0,Math.round(F.t*10)]}),
+  dr:ABL.drones.map(function(D){return[Math.round(D.x),Math.round(D.y),Math.round((D.ang||0)*100),Math.round(D.ph*10),Math.round(D.t*10),(D.o&&D.o.col)||'']}),
+  wl:ABL.wells.map(function(W){return[Math.round(W.x),Math.round(W.y),W.R|0,Math.round(W.t*10)]}),
+  fx:ABL.fx.map(function(f){return[Math.round(f.x),Math.round(f.y),Math.round(f.t*100),Math.round(f.d*100),f.r|0,f.c|0]}),
+  cd:cds
+ };
+}
+function ablApply(ab0){
+ if(!ab0)return;
+ ABL.g=(ab0.g||[]).map(function(g){return{x:g[0],y:g[1],k:g[2],f:g[3]/100}});
+ ABL.turs=(ab0.tu||[]).map(function(T){return{x:T[0],y:T[1],ang:T[2]/100,t:T[3]/10,o:{col:T[4]}}});
+ ABL.mines=(ab0.mn||[]).map(function(m){return{x:m[0],y:m[1],arm:m[2],o:{col:m[3]}}});
+ ABL.traps=(ab0.tr||[]).map(function(m){return{x:m[0],y:m[1],arm:m[2],cl:m[3],o:{col:m[4]}}});
+ ABL.stas=(ab0.st||[]).map(function(T){return{x:T[0],y:T[1],t:T[2]/10}});
+ ABL.fires=(ab0.fi||[]).map(function(F){return{x:F[0],y:F[1],w:F[2],t:F[3]/10}});
+ ABL.drones=(ab0.dr||[]).map(function(D){return{x:D[0],y:D[1],ang:D[2]/100,ph:D[3]/10,t:D[4]/10,o:{col:D[5]}}});
+ ABL.wells=(ab0.wl||[]).map(function(W){return{x:W[0],y:W[1],R:W[2],t:W[3]/10}});
+ ABL.fx=(ab0.fx||[]).map(function(f){return{x:f[0],y:f[1],t:f[2]/100,d:f[3]/100,r:f[4],c:f[5]}});
+ if(ab0.cd&&P){
+  var mc=ab0.cd[NET.me];
+  if(mc){var a=ab(P);if(Array.isArray(mc.p))a.pick=mc.p.slice();if(Array.isArray(mc.c))a.cd=mc.c.slice();ablTrayUi()}
+ }
+}
 function netHostSnap(){
  if(!NET.on||NET.role!=='host'||!run)return;
  var G=NET.G.filter(function(g){return !g.left&&g.c&&g.c.open});if(!G.length)return;
@@ -4220,7 +4254,7 @@ function netHostSnap(){
  for(i=0;i<bul.length;i++){var b=bul[i];if(b.sl&&!b.ws)continue;B.push([Math.round(b.x),Math.round(b.y),Math.round(b.vx),Math.round(b.vy),b.team?1:0,b.ws||0,Math.round(Math.max(0,b.life)*100),b.fm?1:0,b.ac?1:0,b.sn?1:0,b.rk?1:0,b.pk?1:0,b.rz?1:0,b.sek?1:0])}
  for(i=0;i<parts.length&&Pt.length<80;i++){var p=parts[i];if(p.s)continue;p.s=1;Pt.push([Math.round(p.x),Math.round(p.y),Math.round(p.vx),Math.round(p.vy),Math.round(p.l*100),p.c,p.w||6,p.k?1:0,p.ns?1:0])}
  C=corpses.map(function(k){var bx=Math.round(k.x),by=Math.round(k.y),pp=null;if(k.rg){pp=[];k.rg.p.forEach(function(p){pp.push(Math.round((p.x-bx)*2)/2,Math.round((p.y-by)*2)/2)})}return[bx,by,Math.round(k.rot*100),k.d,k.col,k.lay?1:0,Math.round(k.pool),(k.o&&k.o.nid)||0,pp,k.bs|0,k.sk|0,k.rg?k.rg.cut:0]});
- var s={t:'s',tl:(tlOn()?Math.ceil(tlRem):-1),sd:(tlSD?1:0),n:NET.seq,e:E,b:B,p:Pt,c:C,lm:limbs.slice(0,40).map(function(l){var r=function(v){return Math.round(v*2)/2},p=l.p;return[r(p[0].x),r(p[0].y),r(p[1].x),r(p[1].y),r(p[2].x),r(p[2].y),l.li,l.w,l.col,l.bs|0,l.dr|0]}),sc:sc.slice(0,np),kl:kl.slice(0,np),al:asl.slice(0,np),rnd:rnd,w:wave,bn:banner,cd:cdText,cT:Math.round(countT*100),rt:Math.round(roundT*100),ke:((rwin||killE)&&(rwin||killE).nid)||0,sk:Math.round(shake*100),m:MD.map(function(m){return[m.x,Math.round(m.y),m.ty,Math.max(0,DK_ID.indexOf(m.k))]}),fx:FXL,pl:POOLS.map(function(q){return[Math.round(q.x),Math.round(q.y),q.w,Math.round(q.t*10)]}),dz:DOOR.s,dq:Math.round(DOOR.o*100),ic:iceSnap(),uc:skySnap(),lv:lavaSnap(),bt:boatSnap(),cr:craneSnap(),sk:shockSnap(),hl:HELI?[Math.round(HELI.x),Math.round(HELI.y),HELI.dir,Math.round(HELI.t*100),Math.round(HELI.hy),Math.round(HELI.spd),HELI.pat?1:0]:0,q:NET.q.splice(0,24)};
+ var s={t:'s',tl:(tlOn()?Math.ceil(tlRem):-1),sd:(tlSD?1:0),n:NET.seq,e:E,b:B,p:Pt,c:C,lm:limbs.slice(0,40).map(function(l){var r=function(v){return Math.round(v*2)/2},p=l.p;return[r(p[0].x),r(p[0].y),r(p[1].x),r(p[1].y),r(p[2].x),r(p[2].y),l.li,l.w,l.col,l.bs|0,l.dr|0]}),sc:sc.slice(0,np),kl:kl.slice(0,np),al:asl.slice(0,np),rnd:rnd,w:wave,bn:banner,cd:cdText,cT:Math.round(countT*100),rt:Math.round(roundT*100),ke:((rwin||killE)&&(rwin||killE).nid)||0,sk:Math.round(shake*100),m:MD.map(function(m){return[m.x,Math.round(m.y),m.ty,Math.max(0,DK_ID.indexOf(m.k))]}),fx:FXL,pl:POOLS.map(function(q){return[Math.round(q.x),Math.round(q.y),q.w,Math.round(q.t*10)]}),dz:DOOR.s,dq:Math.round(DOOR.o*100),ic:iceSnap(),uc:skySnap(),lv:lavaSnap(),bt:boatSnap(),cr:craneSnap(),sk:shockSnap(),hl:HELI?[Math.round(HELI.x),Math.round(HELI.y),HELI.dir,Math.round(HELI.t*100),Math.round(HELI.hy),Math.round(HELI.spd),HELI.pat?1:0]:0,q:NET.q.splice(0,24),ab:ablSnap()};
  G.forEach(function(g){var dc=g.c.dataChannel;if(dc&&dc.bufferedAmount>150000)return;try{g.c.send(s)}catch(e){}})}
 setInterval(netHostSnap,28);
 // a guest left mid-match: a CPU takes over their fighter. If nobody is left, the match ends.
@@ -4263,6 +4297,7 @@ function netJoinStart(m){
  loadMap(m.map);WW=m.WW;WB=m.WB;plats=m.plats;camMin=W/WW;
  sc=[0,0,0,0,0,0,0,0];kl=[0,0,0,0,0,0,0,0],asl=[0,0,0,0,0,0,0,0];rnd=1;toSpawn=0;paused=false;hidePause();govAbort();ac();startMusic();ammo=MAG.slice();reloading=0;deadT=0;shake=0;kills=0;wave=1;runGold=0;
  run=true;$('msg').classList.add('hide');mmHide();last=performance.now();freeze=false;roundT=0;banner='';countT=0;goT=0;cdText='';EH=[];$('ehud').classList.add('hide');
+ try{ablClear();LO[NET.me]=loOk(0);ab(P).pick=LO[NET.me].slice();ablTrayUi()}catch(e){}
  if(NET.mu>=0)setTimeout(function(){try{toastL(mutTxt(NET.mu),4500)}catch(e){}},700);
  requestAnimationFrame(netLoop)}
 function netGotMap(d){mapSel=d.map|0;try{mapBg(mapSel)}catch(e){}WW=d.WW;WB=d.WB;plats=d.plats;camMin=W/WW;stains=[];bul=[];parts=[]}
@@ -4270,7 +4305,7 @@ function netNewRound(){
  corpses.forEach(function(c){if(bloodOn&&c.lay&&c.pool>0){stains.push({x:c.x,y:c.y+1,w:c.pool+8,h:5,c:'#7e2553',cr:c.cr||0});stains.push({x:c.x,y:c.y-2,w:c.pool,h:3,c:'#ff004d',cr:c.cr||0})}});corpses=[];if(stains.length>500)stains.splice(0,stains.length-500);
  bul=[];parts=[];killE=null;allies=[];foes=[];NET.E={};NET.dirty=true;NET.snap=true;
  P=mk(0,GY,1);P.id=NET.me;P.hum=1;NET.lastHp=100;ammo=MAG.slice();reloading=0}
-function netDec(a){return{i:a[0],k:a[1],u:a[2],x:a[3],y:a[4],vx:a[5],vy:a[6],hp:a[7],mx:a[8],dir:a[9],ang:a[10]/100,t:a[11]/20,fl:a[12],dsh:a[13]/100,mf:a[14]/100,md:a[15]/100,rel:a[16]/100,am:a[17],gk:a[18],nh:a[19]/10,dT:a[20]/10,rvp:a[21]/100,acT:a[22],tm:a[23],col:a[24],ug:a[25],gu:(a[26]||0)/100,sg:a[27]?1:0,sch:a[27]?(a[27]-1)/10:0}}
+function netDec(a){return{i:a[0],k:a[1],u:a[2],x:a[3],y:a[4],vx:a[5],vy:a[6],hp:a[7],mx:a[8],dir:a[9],ang:a[10]/100,t:a[11]/20,fl:a[12],dsh:a[13]/100,mf:a[14]/100,md:a[15]/100,rel:a[16]/100,am:a[17],gk:a[18],nh:a[19]/10,dT:a[20]/10,rvp:a[21]/100,acT:a[22],tm:a[23],col:a[24],ug:a[25],gu:(a[26]||0)/100,sg:a[27]?1:0,sch:a[27]?(a[27]-1)/10:0,abf:a[28]|0,jpt:(a[29]||0)/10}}
 function netMake(a){var e;
  if(a.u===NET.me&&a.k===1){e=P;e.x=a.x;e.y=a.y}
  else if(a.k===1){e=mk(a.x,a.y,gmode==='endless'?1:0);e.cpu=1;e.id=a.u;NET.dirty=true}
@@ -4280,7 +4315,9 @@ function netMake(a){var e;
 function netF(e,a){var now=performance.now();
  e.tx=a.x;e.ty=a.y;e.vx=a.vx;e.vy=a.vy;e.hp=a.hp;e.mx=a.mx;e.dir=a.dir;e.ang=a.ang;e.t=a.t;
  e.dead=!!(a.fl&1);e.fin=!!(a.fl&2);e.gone=!!(a.fl&4);e.g=!!(a.fl&8);e.eb=!!(a.fl&32);e.dh=!!(a.fl&64);e.pc=(a.fl&128)?1:0;if(e!==P)e.hum=(a.fl&16)?1:0;
- e.dsh=a.dsh;e.mf=a.mf;e.md=a.md;e.rel=a.rel;e.am=a.am;e.gk=a.gk;e.nh=a.nh;e.dT=a.dT;e.rvp=a.rvp;e.gup=a.gu||0;e.schg=a.sg;e.sch=a.sch;e.acT=a.acT?now+a.acT:0;e.tm=a.tm;if(a.col)e.col=a.col;if(a.ug!==undefined){var uu=a.ug?String(a.ug).split('.'):[];if(uu.length||e.ug){e.ug=e.ug||{};UPK_L.forEach(function(q,qi){e.ug[q]=+uu[qi]||0})}}}
+ e.dsh=a.dsh;e.mf=a.mf;e.md=a.md;e.rel=a.rel;e.am=a.am;e.gk=a.gk;e.nh=a.nh;e.dT=a.dT;e.rvp=a.rvp;e.gup=a.gu||0;e.schg=a.sg;e.sch=a.sch;e.acT=a.acT?now+a.acT:0;e.tm=a.tm;if(a.col)e.col=a.col;
+ e.abI=(a.abf&1)?1:0;e.ghT=(a.abf&2)?1:0;e.odT=(a.abf&4)?1:0;e.spT=(a.abf&8)?1:0;e.slm=(a.abf&16)?1:0;e.abHl=(a.abf&32)?1:0;e.jpT=a.jpt;
+ if(a.ug!==undefined){var uu=a.ug?String(a.ug).split('.'):[];if(uu.length||e.ug){e.ug=e.ug||{};UPK_L.forEach(function(q,qi){e.ug[q]=+uu[qi]||0})}}}
 function netApply(s){
  NET.last=performance.now();if(s.tl!==undefined){NET.tlg=s.tl>=0?1:0;if(s.tl>=0){tlRem=s.tl;tlSD=s.sd?1:0}}
  if(s.hl){var hh=s.hl;if(!HELI||!HELI.net)HELI={x:hh[0],y:hh[1],dir:hh[2],t:hh[3]/100,hy:hh[4],spd:hh[5],pat:hh[6]|0,net:1,ln:performance.now()};else{HELI.pat=hh[6]|0;HELI.x+=(hh[0]-HELI.x)*.6;HELI.y=hh[1];HELI.dir=hh[2];HELI.t=hh[3]/100;HELI.hy=hh[4];HELI.spd=hh[5]}}else if(HELI&&HELI.net)HELI=null;
@@ -4300,16 +4337,17 @@ function netApply(s){
  corpses=s.c.map(function(c){var o={x:c[0],y:c[1],vx:0,vy:0,rot:c[2]/100,d:c[3],col:c[4],lay:!!c[5],pool:c[6],o:NET.E[c[7]]||null},f=c[8],pp,i;if(f&&f.length>=22){pp=[];for(i=0;i+1<f.length;i+=2)pp.push({x:c[0]+f[i],y:c[1]+f[i+1],r:3});o.rg={p:pp,t:0,rest:0,tip:0,cr:0};o.bs=c[9]|0;o.sk=c[10]|0;o.rg.cut=c[11]|0;RG_LG.forEach(function(g,li){if(o.rg.cut&(1<<li)){o.rg.p[g[0]].off=1;o.rg.p[g[1]].off=1}})}return o});
  limbs=(s.lm||[]).map(function(m){return{c:null,li:m[6],w:m[7],col:m[8],bs:m[9],dr:m[10],p:[{x:m[0],y:m[1]},{x:m[2],y:m[3]},{x:m[4],y:m[5]}]}});
  for(i=0;i<s.sc.length;i++){sc[i]=s.sc[i];kl[i]=s.kl[i];asl[i]=s.al?(s.al[i]|0):0}
- rnd=s.rnd;wave=s.w;banner=s.bn;cdText=s.cd;countT=s.cT/100;NET.rt=s.rt/100;NET.ke=s.ke;shake=Math.max(shake,s.sk/100);
+ rnd=s.rnd;wave=s.w;if(gmode==='endless'&&wave>bestWave)bestWaveSave(wave);banner=s.bn;cdText=s.cd;countT=s.cT/100;NET.rt=s.rt/100;NET.ke=s.ke;shake=Math.max(shake,s.sk/100);
+ if(s.ab)try{ablApply(s.ab)}catch(e){}
  s.q.forEach(function(n){sfx(n)})}
 function netSendIn(){
  var c=ON.conn;if(!c||!c.open)return;var mv=(keys.d?1:0)-(keys.a?1:0),av=(keys.down?1:0)-(keys.up?1:0),ang=null;
  if(!av&&mouse.used&&!aimKeys&&(!aimReset||keys.j||performance.now()-(mouse.t||0)<800)){var mwx=cam.x+(mouse.sx-W/2)/cam.z,mwy=cam.y+(mouse.sy-H/2)/cam.z;ang=Math.round(Math.atan2(mwy-(P.y-26),mwx-P.x)*100)/100}
  else if(!av&&gpOn&&!aimKeys&&gpStickOn)ang=Math.round(gpStickAng*100)/100;
- var nowT=performance.now(),o={mv:mv,jump:keys.w?1:0,av:av,sh:keys.j?1:0,rl:(keys.r||gpRel)?1:0,dash:nowT<NET.dashT?1:0,ang:ang},j=JSON.stringify(o);
+ var nowT=performance.now(),o={mv:mv,jump:keys.w?1:0,av:av,sh:keys.j?1:0,rl:(keys.r||gpRel)?1:0,dash:nowT<NET.dashT?1:0,ab1:nowT<NET.ab1T?1:0,ab2:nowT<NET.ab2T?1:0,ang:ang},j=JSON.stringify(o);
  if(j===NET.lastIn&&nowT-NET.lastInT<100)return;NET.lastIn=j;NET.lastInT=nowT;try{c.send({t:'in',o:o})}catch(e){}}
-// send input immediately on key/mouse press or release instead of waiting for the next frame
-['keydown','keyup','mousedown','mouseup'].forEach(function(ev){addEventListener(ev,function(){if(NET.on&&NET.role==='join'&&run)netSendIn()})});
+// send input immediately after key/mouse event updates keys instead of waiting for next frame
+['keydown','keyup','mousedown','mouseup'].forEach(function(ev){addEventListener(ev,function(){if(NET.on&&NET.role==='join'&&run)setTimeout(netSendIn,0)})});
 // keep the host from thinking we left when this tab is in the background or unfocused
 setInterval(function(){if(NET.on&&NET.role==='join'&&performance.now()-NET.lastInT>900){var c=ON.conn;if(c&&c.open)try{NET.lastInT=performance.now();c.send({t:'in',o:{mv:0,jump:0,av:0,sh:0,rl:0,dash:0,ang:null}})}catch(e){}}},1000);
 function netLoop(n){
@@ -4317,9 +4355,19 @@ function netLoop(n){
  var dt=Math.max(0,Math.min(.033,(n-last)/1000));last=n;
  if(performance.now()-NET.last>7000){netQuitLost();return}
  netSendIn();
- var ks=1-Math.exp(-dt*25),kp=1-Math.exp(-dt*45),pmv=(!P.dead&&!P.dh&&countT<=0)?((keys.d?1:0)-(keys.a?1:0)):0;
+ var ks=1-Math.exp(-dt*25),kp=1-Math.exp(-dt*45),act=!P.dead&&!P.dh&&countT<=0,pmv=act?((keys.d?1:0)-(keys.a?1:0)):0;
+ if(act){
+  if(mouse.used&&!aimKeys&&(!aimReset||keys.j||performance.now()-(mouse.t||0)<800)){
+   var mwx=cam.x+(mouse.sx-W/2)/cam.z,mwy=cam.y+(mouse.sy-H/2)/cam.z;
+   P.ang=Math.atan2(mwy-(P.y-26),mwx-P.x);
+  }
+ }
  [P].concat(foes,allies).forEach(function(e){if(e.tx===undefined)return;
-  if(e===P&&pmv){P.dir=pmv;P.x+=pmv*230*SSC*dt;var kl=1-Math.exp(-dt*12);P.x+=(P.tx-P.x)*kl;if(Math.abs(P.tx-P.x)>70)P.x=P.tx+Math.sign(P.x-P.tx)*70;P.y+=(P.ty-P.y)*kp}
+  if(e===P&&act){
+   if(pmv){P.dir=pmv;P.x=Math.max(12*CSC,Math.min(WW-12*CSC,P.x+pmv*230*SSC*dt));if(Math.abs(P.tx-P.x)>90)P.x+=(P.tx-P.x)*(1-Math.exp(-dt*10))}
+   else{P.x+=(P.tx-P.x)*kp}
+   P.y+=(P.ty-P.y)*kp;
+  }
   else{var k0=(e===P)?kp:ks;if(Math.abs(e.tx-e.x)>250||Math.abs(e.ty-e.y)>250){e.x=e.tx;e.y=e.ty}else{e.x+=(e.tx-e.x)*k0;e.y+=(e.ty-e.y)*k0}}
   if(e.mf>0)e.mf-=dt;if(e.dsh>0)e.dsh-=dt});
  bul.forEach(function(b){b.x+=b.vx*dt;b.y+=b.vy*dt;b.life-=dt});
@@ -4455,6 +4503,7 @@ function mmMainDesc(id){
  if(id==='online'&&NC.st==='off')return['You started the game offline, so online play is unavailable. Reload the page to check your connection again.','UNAVAILABLE OFFLINE'];
   if(id==='online')return['PARTY: host a room and share the code, or join a friend with theirs. MATCHMAKING: coming soon.','PEER TO PEER - UP TO 8 PLAYERS'];
  if(id==='arm')return['Browse all '+WEAPONS.length+' weapons. Spend gold to unlock new ones.','EQUIPPED: '+WEAPONS[wi].n.toUpperCase()+' - GOLD: '+fmtG(gold)];
+ if(id==='lb')return['Top players ranked by Most Kills and Most Gold on the server.','YOUR KILLS: '+fmtG(KILLS.t|0)+' - GOLD: '+fmtG(gold)];
  if(id==='opts')return['Music, sound, revives, hitboxes, aim mode and fullscreen.','MUSIC '+(musOn?'ON':'OFF')+' - SOUND '+(snd?'ON':'OFF')];
  if(id==='daily')return['Three new tasks every day: kills, headshots, wins, revives and more. Finish them for gold, plus a bonus and a streak for clearing all three. Needs an internet connection.',dailySub()];
  if(id==='anim')return['Preview the self revive animations (pickup, charging and the revive burst) next to the teammate revive beam. Slow them down, loop them or replay them.',AN.length+' ANIMATIONS'];
@@ -4474,6 +4523,7 @@ function mmMainGo(i){var id=MMMAIN[i].id;
  if(id==='tut'){if(NET.on||dwOn){mmSnd('back');toast('LEAVE THE ONLINE ROOM FIRST');return}mmSnd('go');mmGo(function(){tutStart()});return}
  if(id==='quit'){mmSnd('back');quitGame();return}
  if(id==='ctrl'){mmSnd('ok');cvwShow();return}
+ if(id==='lb'){mmSnd('ok');lbOpen();return}
  mmSnd('ok');mmGo(function(){mmShow(id==='play'?'mode':id==='online'?'onmode':id)})}
 
 // ---- mode select
@@ -5982,7 +6032,7 @@ function dwRender(first){dwvSync();if(!run&&!stageOn)mapBg(mapSel);if(dwOn===1)o
  if(!$('dsbtn').classList.contains('hide'))dwRows.push([$('dsbtn')]);
  dwR=Math.max(0,Math.min(dwR,dwRows.length-1));dwC=Math.max(0,Math.min(dwC,dwRows[dwR].length-1));
  dwRows.forEach(function(row,r){row.forEach(function(el,c){el.onmouseenter=function(){if(mmS==='duel'&&(dwR!==r||dwC!==c)){dwR=r;dwC=c;dwFocus();mmSnd('mv')}}})});
- dwFocus();B.scrollTop=sc0;if(dwOn===1)onLobPush();onBar()}
+ dwFocus();B.scrollTop=sc0;if(dwOn===1&&!ON._fromLob)onLobPush();onBar()}
 // press A on a not-yet-used controller while on this screen = join as the next human player
 
 // ---- the online Players screen: same columns as the offline setup. Host edits everything except guests' guns; guests only pick their own gun.
@@ -6170,7 +6220,7 @@ function ldFinish(){ldDone=true;$('ldfill').style.width='100%';$('ldtxt').textCo
 
 // ---- startup connection check: if the online service can't be reached, ask to RETRY or PLAY OFFLINE (offline = online play unavailable)
 var NC={st:'check',sel:0,busy:false,prev:'title'};
-function ncTest(cb){var fin=false,t=setTimeout(function(){if(!fin){fin=true;cb(false)}},7000);function d(ok){if(fin)return;fin=true;clearTimeout(t);cb(ok)}if(navigator.onLine===false)return d(false);onLoadLib(d)}
+function ncTest(cb){var fin=false,t=setTimeout(function(){if(!fin){fin=true;cb(false)}},25000);function d(ok){if(fin)return;fin=true;clearTimeout(t);cb(ok)}if(navigator.onLine===false)return d(false);onLoadLib(d)}
 function ncChip(){var c=$('ncchip'),m={check:['#ffec27','ONLINE: CHECKING...'],ok:['#00e436','ONLINE: CONNECTED'],fail:['#ff004d','ONLINE: NO CONNECTION'],off:['#83769c','OFFLINE MODE']}[NC.st];if(c&&m){c.style.color=m[0];c.textContent=m[1]}}
 function ncUi(){$('ncr').classList.toggle('sel',NC.sel===0);$('nco').classList.toggle('sel',NC.sel===1)}
 function ncShow(again){if(mmS==='wait'){setTimeout(function(){ncShow(again)},250);return}$('netchk').classList.remove('hide');if(mmS!=='net'){NC.prev=mmS;mmS='net'}NC.sel=0;NC.busy=false;ncUi();
@@ -6297,7 +6347,7 @@ function ablHow(){var p=!!uiPad;return[
  ['CPUS + LOCAL PLAYERS','CPUs pick a random ability and utility and use them on their own. Local players pick theirs in the lobby and use the same buttons on their own controller'],
  ['OPTIONS','They are off in online matches (the tutorial teaches them)']]}
 
-function ablActive(){return (TUT.on?!!TUT.abl:ablOn)&&run&&!NET.on&&!!P}
+function ablActive(){return (TUT.on?!!TUT.abl:ablOn)&&run&&!!P}
 function ablIsAI(u){return !!u&&!!u.cpu&&!u.hum&&u!==CTL}
 function ablKU(){return(ctlOn()&&CTL&&ctlOk(CTL))?CTL:P}
 function ablUsers(){return(gmode==='duel'?[P].concat(foes):[P].concat(allies)).filter(function(e){return !!e})}
@@ -6491,6 +6541,19 @@ function ablTick(dt){try{vacTick(dt)}catch(e){}
  ablUsers().forEach(function(u){var a=ab(u),j;for(j=0;j<25;j++)if(a.cd[j]>0&&!(j===24&&a.rvU))a.cd[j]=Math.max(0,a.cd[j]-dt)});
  [P].concat(foes,allies).forEach(function(e){if(e&&e.abI>0){if(!ablAlive(e))e.abI=0;else e.abI-=dt}if(e&&e.ghT>0){if(!ablAlive(e))e.ghT=0;else e.ghT-=dt}if(e&&ablHasJet(e))ablJetTick(e,dt);if(e&&e.odT>0){if(!ablAlive(e))e.odT=0;else e.odT-=dt}if(e&&e.snT>0){if(!ablAlive(e))e.snT=0;else e.snT-=dt}if(e&&e.spT>0){if(!ablAlive(e))e.spT=0;else{e.spT-=dt;if(Math.random()<dt*30)ablPuff(e.x,e.y-2,'#00e5ff',1)}}});
  if(!P.cpu)ablDJ(P,keys.w?1:0,dt);
+ if(NET.on&&NET.role==='host'){
+  ablUsers().forEach(function(u){
+   if(u===P||!u.net)return;
+   var hi=humanIn(u);
+   ablDJ(u,hi.jump,dt);
+   var ng=NET.G[u.id];
+   if(ng&&ng.inp){
+    if(ng.inp.ab1&&!ng._ab1)ablUse(ab(u).pick[0]>=0?ab(u).pick[0]:ABL_LST[0][0],u);
+    if(ng.inp.ab2&&!ng._ab2)ablUse(ab(u).pick[1]>=0?ab(u).pick[1]:ABL_LST[1][0],u);
+    ng._ab1=!!ng.inp.ab1;ng._ab2=!!ng.inp.ab2;
+   }
+  });
+ }
  // heal pulse
  [P].concat(foes,allies).forEach(function(e){if(!e||!(e.abHl>0))return;e.abHl-=dt;if(e.dead||e.hp<=0||e.gone){e.abHl=0;return}
   var cap=e.mx||100;if(e.hp<cap){e.hp=Math.min(cap,e.hp+(e.abHr||16)*dt);if(e===P){ABL.hT+=dt;if(ABL.hT>.1){ABL.hT=0;ui()}}}
@@ -6710,7 +6773,9 @@ ablBuildTray();setInterval(function(){try{ablTrayUi();ablEhUi()}catch(e){}},120)
 
 // ---- input: key 1 = your ABILITY, key 2 = your UTILITY, whichever you equipped (player 1, or the CPU you are controlling)
 addEventListener('keydown',function(e){if(e.repeat||e.ctrlKey||e.metaKey||e.altKey||e.key.length!==1)return;var tg=e.target&&e.target.tagName;if(tg==='INPUT'||tg==='TEXTAREA')return;
- var g=e.key==='1'?0:e.key==='2'?1:-1;if(g<0||!ablActive())return;var u=ablKU();if(!u)return;var pk=ab(u).pick[g];ablUse(pk>=0?pk:ABL_LST[g][0])});
+ var g=e.key==='1'?0:e.key==='2'?1:-1;if(g<0||!ablActive())return;
+ if(NET.on&&NET.role==='join'){if(g===0)NET.ab1T=performance.now()+180;else NET.ab2T=performance.now()+180;setTimeout(netSendIn,0);return}
+ var u=ablKU();if(!u)return;var pk=ab(u).pick[g];ablUse(pk>=0?pk:ABL_LST[g][0])});
 // ---- input: controllers. Every local player uses the same buttons on their own pad: D-PAD UP or L3 = your ability, D-PAD DOWN or R3 = your utility (D-pad only in stick-aim mode, since it aims in button mode)
 var ablPW={};
 function ablPadEd(id,on){var was=ablPW[id];ablPW[id]=on;return on&&!was}

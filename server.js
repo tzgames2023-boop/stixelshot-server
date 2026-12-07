@@ -15,7 +15,7 @@ let nextClientId = 1;
 try {
   if (fs.existsSync(LB_FILE)) {
     const arr = JSON.parse(fs.readFileSync(LB_FILE, 'utf8'));
-    if (Array.isArray(arr)) arr.forEach(r => { if (r && r.name) lbMap.set(r.name.toUpperCase(), r); });
+    if (Array.isArray(arr)) arr.forEach(r => { if (r && (r.id || r.name)) lbMap.set(r.id || r.name.toUpperCase(), r); });
   }
 } catch (e) {}
 
@@ -23,21 +23,36 @@ function saveLb() {
   try { fs.writeFileSync(LB_FILE, JSON.stringify(Array.from(lbMap.values()))); } catch (e) {}
 }
 
-function updateLb(name, kills, gold) {
+function updateLb(id, name, kills, gold, pf, wave, dw) {
   const n = String(name || '').trim().toUpperCase().slice(0, 16);
   if (!n || n === 'PLAYER') return;
+  const pid = String(id || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 32);
+  const key = pid || n;
   const k = Math.max(0, Math.min(1e9, Math.round(+kills || 0)));
   const g = Math.max(0, Math.min(1e9, Math.round(+gold || 0)));
-  const prev = lbMap.get(n) || { name: n, kills: 0, gold: 0, ts: 0 };
-  lbMap.set(n, { name: n, kills: Math.max(prev.kills, k), gold: g, ts: Date.now() });
+  const w = Math.max(0, Math.min(99999, Math.round(+wave || 0)));
+  const d = Math.max(0, Math.min(99999, Math.round(+dw || 0)));
+  const prev = lbMap.get(key) || { id: key, name: n, kills: 0, gold: 0, wave: 0, dw: 0, pf: null, ts: 0 };
+  lbMap.set(key, {
+    id: key,
+    name: n,
+    kills: Math.max(prev.kills || 0, k),
+    gold: g,
+    wave: Math.max(prev.wave || 0, w),
+    dw: Math.max(prev.dw || 0, d),
+    pf: pf || prev.pf || null,
+    ts: Date.now()
+  });
   saveLb();
 }
 
 function getLb() {
   const all = Array.from(lbMap.values());
-  const byKills = all.slice().sort((a, b) => b.kills - a.kills || b.gold - a.gold).slice(0, 20).map(r => ({ n: r.name, v: r.kills }));
-  const byGold = all.slice().sort((a, b) => b.gold - a.gold || b.kills - a.kills).slice(0, 20).map(r => ({ n: r.name, v: r.gold }));
-  return { t: 'lb', kills: byKills, gold: byGold };
+  const byKills = all.slice().sort((a, b) => b.kills - a.kills || b.gold - a.gold).slice(0, 20).map(r => ({ id: r.id || r.name, n: r.name, v: r.kills, pf: r.pf || null }));
+  const byGold = all.slice().sort((a, b) => b.gold - a.gold || b.kills - a.kills).slice(0, 20).map(r => ({ id: r.id || r.name, n: r.name, v: r.gold, pf: r.pf || null }));
+  const byWave = all.slice().filter(r => (r.wave || 0) > 0).sort((a, b) => (b.wave || 0) - (a.wave || 0) || b.kills - a.kills).slice(0, 20).map(r => ({ id: r.id || r.name, n: r.name, v: r.wave || 0, pf: r.pf || null }));
+  const byDw = all.slice().filter(r => (r.dw || 0) > 0).sort((a, b) => (b.dw || 0) - (a.dw || 0) || b.kills - a.kills).slice(0, 20).map(r => ({ id: r.id || r.name, n: r.name, v: r.dw || 0, pf: r.pf || null }));
+  return { t: 'lb', kills: byKills, gold: byGold, wave: byWave, dw: byDw };
 }
 
 function makeCode() {
@@ -176,7 +191,7 @@ wss.on('connection', (ws) => {
       return;
     }
     if (t === 'lb_set') {
-      updateLb(d.n, d.k, d.g);
+      updateLb(d.id, d.n, d.k, d.g, d.pf, d.w, d.dw);
       return;
     }
     if (t === 'lb_get') {
@@ -191,6 +206,7 @@ wss.on('connection', (ws) => {
         n: String(d.n || 'PLAYER').slice(0, 16),
         pf: d.pf || null,
         mv: d.mv !== undefined ? (d.mv | 0) : -1,
+        lo: Array.isArray(d.lo) ? [d.lo[0] | 0, d.lo[1] | 0] : [0, 2],
       };
       if (client.room && !client.room.vm) broadcastLobby(client.room);
       return;
@@ -279,6 +295,7 @@ wss.on('connection', (ws) => {
         sk: p.hi.sk | 0,
         bs: p.hi.bs | 0,
         n: p.hi.n || 'PLAYER',
+        lo: p.hi.lo || [0, 2],
       })));
       return;
     }

@@ -161,7 +161,7 @@ function createRoomVM(onSendToGuest, onMatchEnd) {
     function srvSyncP0() {
       if (!NET.on || NET.role !== 'host' || !P) return;
       var g0 = NET.G[0];
-      if (!g0 || g0.left) { P.cpu = 1; hum[0] = 0; return; }
+      if (!g0 || g0.left) { P.id = 0; P.cpu = 1; hum[0] = 0; return; }
       P.cpu = 0; hum[0] = 1;
       var o = g0.inp || {};
       keys.a = o.mv < 0; keys.d = o.mv > 0;
@@ -169,6 +169,9 @@ function createRoomVM(onSendToGuest, onMatchEnd) {
       keys.up = o.av < 0; keys.down = o.av > 0;
       keys.j = !!o.sh; keys.r = !!o.rl;
       if (o.dash) dashP();
+      if (o.ab1 && !g0._ab1) ablUse(ab(P).pick[0] >= 0 ? ab(P).pick[0] : ABL_LST[0][0], P);
+      if (o.ab2 && !g0._ab2) ablUse(ab(P).pick[1] >= 0 ? ab(P).pick[1] : ABL_LST[1][0], P);
+      g0._ab1 = !!o.ab1; g0._ab2 = !!o.ab2;
       if (typeof o.ang === 'number' && isFinite(o.ang)) {
         mouse.used = true; mouse.t = performance.now();
         mouse.sx = W / 2 + (P.x + Math.cos(o.ang) * 120 - cam.x) * cam.z;
@@ -209,13 +212,17 @@ function createRoomVM(onSendToGuest, onMatchEnd) {
       NET.G = G; NET.me = -1;
       NET.nms = G.map(function(q) { return nsan(q.n || ''); });
       setMode(cfg.m || 'duel'); np = n; if (endl) npE = n; else npD = n;
-      for (var i = 0; i < 8; i++) { hum[i] = i < nh ? 1 : 0; hgun[i] = i < nh ? G[i].wi : -1; dfs[i] = cfg.dif !== undefined ? cfg.dif : 2; }
+      ablOn = true;
+      for (var ak = 0; ak < abOwn.length; ak++) abOwn[ak] = 1;
+      for (var i = 0; i < 8; i++) { hum[i] = i < nh ? 1 : 0; hgun[i] = i < nh ? G[i].wi : -1; dfs[i] = cfg.dif !== undefined ? cfg.dif : 2; if (i < nh && Array.isArray(players[i].lo)) LO[i] = players[i].lo.slice(); }
       wi = G[0].wi; skinSel = G[0].sk; bskSel = G[0].bs;
       if (endl) { for (var i = 0; i < 8; i++) tms[i] = i; }
       else { var f = cfg.fmt | 0; if (f === 2 && nc === 0) f = 0; for (var i = 0; i < 8; i++) tms[i] = f === 0 ? i : f === 1 ? i % 2 : (i < nh ? 0 : 1); }
       revDuel = !!cfg.rv; duelStyle = cfg.sty ? 'stocks' : 'rounds';
       loadMap(cfg.map | 0);
       startNow();
+      ab(P).pick = LO[0].slice();
+      foes.concat(allies).forEach(function(u) { if (u && u.hum && LO[u.id]) ab(u).pick = LO[u.id].slice(); });
       var cos = G.map(function(g) { return [g.sk, g.bs]; });
       for (var ci = G.length; ci < np; ci++) cos.push(fitFor(ci));
       G.forEach(function(g, j) {
@@ -242,7 +249,7 @@ function createRoomVM(onSendToGuest, onMatchEnd) {
       for (var i = 0; i < NET.G.length; i++) {
         if (NET.G[i]._srvId === id && !NET.G[i].left) {
           NET.G[i].left = true;
-          if (i === 0) { P.cpu = 1; hum[0] = 0; toast('PLAYER 1 LEFT - A CPU TAKES OVER'); }
+          if (i === 0) { P.id = 0; P.cpu = 1; hum[0] = 0; toast('PLAYER 1 LEFT - A CPU TAKES OVER'); }
           else {
             [P].concat(allies, foes).forEach(function(e) { if (e.id === i) { e.net = 0; e.hum = 0; } });
             hum[i] = 0;
