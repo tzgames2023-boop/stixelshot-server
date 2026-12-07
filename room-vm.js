@@ -177,10 +177,10 @@ function createRoomVM(onSendToGuest, onMatchEnd) {
         mouse.used = false;
       }
     }
-    var _origStep = typeof step === 'function' ? step : null;
-    if (_origStep) {
-      step = function(dt) { srvSyncP0(); return _origStep(dt); };
-    }
+    var _origLoop = loop;
+    loop = function(n) { srvSyncP0(); return _origLoop(n); };
+    draw = function() {};
+    ui = function() {};
     function srvStartMatch(cfg, players) {
       // players: [{ id, wi, sk, bs, n }]
       var G = players.map(function(pl, idx) {
