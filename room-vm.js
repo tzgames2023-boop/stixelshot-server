@@ -1,0 +1,303 @@
+const vm = require('vm');
+const fs = require('fs');
+const path = require('path');
+
+const GAME_CODE = fs.readFileSync(path.join(__dirname, 'game-core.js'), 'utf8');
+
+function makeEl(id) {
+  const cls = new Set();
+  const el = {
+    id: id || '',
+    tagName: 'DIV',
+    style: { setProperty: () => {}, removeProperty: () => {} },
+    dataset: {},
+    children: [],
+    value: '',
+    textContent: '',
+    innerHTML: '',
+    width: 960,
+    height: 540,
+    disabled: false,
+    classList: {
+      add: (...a) => a.forEach(c => cls.add(c)),
+      remove: (...a) => a.forEach(c => cls.delete(c)),
+      toggle: (c, f) => { if (f === undefined) { if (cls.has(c)) cls.delete(c); else cls.add(c); } else if (f) cls.add(c); else cls.delete(c); },
+      contains: c => cls.has(c),
+    },
+    setAttribute: () => {},
+    getAttribute: () => '',
+    appendChild: c => { el.children.push(c); return c; },
+    insertBefore: c => { el.children.push(c); return c; },
+    removeChild: () => {},
+    remove: () => {},
+    addEventListener: () => {},
+    removeEventListener: () => {},
+    focus: () => {},
+    blur: () => {},
+    scrollIntoView: () => {},
+    querySelector: () => makeEl(),
+    querySelectorAll: () => [],
+    getBoundingClientRect: () => ({ left: 0, top: 0, width: 960, height: 540 }),
+    getContext: () => new Proxy({}, {
+      get: (t, k) => {
+        if (k === 'createLinearGradient' || k === 'createRadialGradient') return () => ({ addColorStop: () => {} });
+        if (k === 'measureText') return () => ({ width: 10 });
+        if (k === 'getImageData') return () => ({ data: new Uint8ClampedArray(4) });
+        return () => {};
+      }
+    }),
+    toDataURL: () => '',
+  };
+  return el;
+}
+
+function createRoomVM(onSendToGuest, onMatchEnd) {
+  const els = new Map();
+  const getEl = (id) => {
+    if (!els.has(id)) els.set(id, makeEl(id));
+    return els.get(id);
+  };
+
+  const timers = new Set();
+  const intervals = new Set();
+  let nextRaf = 1;
+  const rafs = new Map();
+
+  const stubDoc = {
+    hidden: false,
+    readyState: 'complete',
+    head: makeEl('head'),
+    body: makeEl('body'),
+    documentElement: makeEl('html'),
+    getElementById: getEl,
+    querySelector: () => makeEl(),
+    querySelectorAll: () => [],
+    createElement: (tag) => { const e = makeEl(); e.tagName = String(tag || 'DIV').toUpperCase(); return e; },
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  };
+
+  const store = new Map();
+  const ctx = {
+    console,
+    Math, Date, JSON, Array, Object, String, Number, Boolean, RegExp, Error, Map, Set, Promise,
+    parseInt, parseFloat, isNaN, isFinite, encodeURIComponent, decodeURIComponent,
+    performance: { now: () => performance.now() },
+    navigator: { onLine: true, userAgent: 'NodeHeadless', getGamepads: () => [] },
+    localStorage: {
+      getItem: k => store.has(k) ? store.get(k) : null,
+      setItem: (k, v) => store.set(k, String(v)),
+      removeItem: k => store.delete(k),
+    },
+    document: stubDoc,
+    location: { protocol: 'https:', href: 'https://stixelshot.local/' },
+    innerWidth: 960,
+    innerHeight: 540,
+    devicePixelRatio: 1,
+    Image: function () { return makeEl('img'); },
+    Audio: function () { return { play: () => Promise.resolve(), pause: () => {}, addEventListener: () => {} }; },
+    AudioContext: function () {
+      return {
+        state: 'running',
+        currentTime: 0,
+        destination: {},
+        resume: () => Promise.resolve(),
+        createGain: () => ({ gain: { value: 1, setValueAtTime: () => {}, exponentialRampToValueAtTime: () => {}, linearRampToValueAtTime: () => {} }, connect: () => {} }),
+        createOscillator: () => ({ frequency: { value: 440, setValueAtTime: () => {}, exponentialRampToValueAtTime: () => {} }, connect: () => {}, start: () => {}, stop: () => {}, type: 'sine' }),
+        createBufferSource: () => ({ connect: () => {}, start: () => {}, stop: () => {} }),
+        createBiquadFilter: () => ({ frequency: { value: 1000 }, connect: () => {} }),
+        createBuffer: () => ({ getChannelData: () => new Float32Array(100) }),
+        decodeAudioData: () => Promise.resolve({}),
+      };
+    },
+    fetch: () => Promise.reject(new Error('offline')),
+    WebSocket: function () { return { close: () => {}, send: () => {} }; },
+    addEventListener: () => {},
+    removeEventListener: () => {},
+    setTimeout: (fn, ms, ...args) => { const t = setTimeout(fn, ms, ...args); timers.add(t); return t; },
+    clearTimeout: (t) => { timers.delete(t); clearTimeout(t); },
+    setInterval: (fn, ms, ...args) => { const t = setInterval(fn, ms, ...args); intervals.add(t); return t; },
+    clearInterval: (t) => { intervals.delete(t); clearInterval(t); },
+    requestAnimationFrame: (fn) => {
+      const id = nextRaf++;
+      const t = setTimeout(() => { rafs.delete(id); fn(performance.now()); }, 16);
+      rafs.set(id, t);
+      return id;
+    },
+    cancelAnimationFrame: (id) => {
+      const t = rafs.get(id);
+      if (t) { clearTimeout(t); rafs.delete(id); }
+    },
+  };
+  ctx.window = ctx;
+  ctx.self = ctx;
+  ctx.globalThis = ctx;
+
+  vm.createContext(ctx);
+  var srvHook = `
+    window.SRV_ON_SEND = null;
+    window.SRV_ON_END = null;
+    // Patch netEnd / onBackToRoom so server notifies room manager when match ends
+    var _origNetEnd = netEnd;
+    netEnd = function() {
+      var msg, G = NET.G;
+      if (gmode === 'duel') {
+        var m = Math.max.apply(null, sc.slice(0, np)), wi0 = sc.indexOf(m), wt = stkOn() ? STK.wt : tms[wi0];
+        G.forEach(function(g, j) { if (!g.left && tms[j] === wt) netGold(j + 1, WIN_G); });
+        msg = mwTitle() + ' THE MATCH!\\n' + sc.slice(0, np).map(function(v, j) { return nm2(j) + ' ' + v; }).join('   ');
+      } else {
+        var ks = [];
+        for (var i = 0; i < G.length; i++) ks.push(nm2(i) + ' ' + kl[i] + ' (A ' + asl[i] + ')');
+        msg = 'GAME OVER - YOU REACHED WAVE ' + wave + '\\nKILLS: ' + ks.join('   ');
+      }
+      G.forEach(function(g) { if (!g.left) try { g.c.send({ t: 'end', msg: msg }); } catch (e) {} });
+      netCleanup();
+      if (SRV_ON_END) SRV_ON_END(msg);
+    };
+    // Patch netGold so slot 0..7 maps to G[slot-1] or G[0] cleanly:
+    // On dedicated server, G[0] = slot 0 (P), G[1] = slot 1, ...
+    // Let's keep G[0] as slot 0 and feed G[0].inp into P's controls!
+    var _origLoop = loop;
+    function srvSyncP0() {
+      if (!NET.on || NET.role !== 'host' || !P) return;
+      var g0 = NET.G[0];
+      if (!g0 || g0.left) { P.cpu = 1; hum[0] = 0; return; }
+      P.cpu = 0; hum[0] = 1;
+      var o = g0.inp || {};
+      keys.a = o.mv < 0; keys.d = o.mv > 0;
+      keys.w = !!o.jump;
+      keys.up = o.av < 0; keys.down = o.av > 0;
+      keys.j = !!o.sh; keys.r = !!o.rl;
+      if (o.dash) dashP();
+      if (typeof o.ang === 'number' && isFinite(o.ang)) {
+        mouse.used = true; mouse.t = performance.now();
+        mouse.sx = W / 2 + (P.x + Math.cos(o.ang) * 120 - cam.x) * cam.z;
+        mouse.sy = H / 2 + (P.y - 26 + Math.sin(o.ang) * 120 - cam.y) * cam.z;
+      } else {
+        mouse.used = false;
+      }
+    }
+    var _origStep = typeof step === 'function' ? step : null;
+    if (_origStep) {
+      step = function(dt) { srvSyncP0(); return _origStep(dt); };
+    }
+    function srvStartMatch(cfg, players) {
+      // players: [{ id, wi, sk, bs, n }]
+      var G = players.map(function(pl, idx) {
+        return {
+          _srvId: pl.id,
+          ok: true,
+          wi: pl.wi | 0,
+          sk: pl.sk | 0,
+          bs: pl.bs | 0,
+          n: pl.n || ('P' + (idx + 1)),
+          left: false,
+          inT: performance.now(),
+          inp: { mv: 0, jump: 0, av: 0, sh: 0, rl: 0, dash: 0, ang: null },
+          c: {
+            open: true,
+            send: function(d) { if (SRV_ON_SEND) SRV_ON_SEND(pl.id, d); },
+            close: function() {}
+          }
+        };
+      });
+      var endl = cfg.m === 'endless', cap = endl ? 4 : 8, nh = G.length;
+      var nc = Math.max(0, Math.min(cfg.cpu | 0, cap - nh)), n = nh + nc;
+      if (endl && nh > 4) { nh = 4; n = 4; nc = 0; }
+      if (!endl && n < 2) { nc = 1; n = 2; }
+      NET.on = true; NET.role = 'host'; NET.seq = 0; NET.q = []; NET.nid = 0;
+      NET.G = G; NET.me = -1;
+      NET.nms = G.map(function(q) { return nsan(q.n || ''); });
+      setMode(cfg.m || 'duel'); np = n; if (endl) npE = n; else npD = n;
+      for (var i = 0; i < 8; i++) { hum[i] = i < nh ? 1 : 0; hgun[i] = i < nh ? G[i].wi : -1; dfs[i] = cfg.dif !== undefined ? cfg.dif : 2; }
+      wi = G[0].wi; skinSel = G[0].sk; bskSel = G[0].bs;
+      if (endl) { for (var i = 0; i < 8; i++) tms[i] = i; }
+      else { var f = cfg.fmt | 0; if (f === 2 && nc === 0) f = 0; for (var i = 0; i < 8; i++) tms[i] = f === 0 ? i : f === 1 ? i % 2 : (i < nh ? 0 : 1); }
+      revDuel = !!cfg.rv; duelStyle = cfg.sty ? 'stocks' : 'rounds';
+      loadMap(cfg.map | 0);
+      startNow();
+      var cos = G.map(function(g) { return [g.sk, g.bs]; });
+      for (var ci = G.length; ci < np; ci++) cos.push(fitFor(ci));
+      G.forEach(function(g, j) {
+        g.c.send({
+          t: 'go', m: gmode, map: mapSel, WW: WW, WB: WB, plats: plats,
+          me: j, np: np, hum: hum.slice(0, np), tms: tms.slice(0, np),
+          rv: revDuel ? 1 : 0, sty: duelStyle === 'stocks' ? 1 : 0,
+          cos: cos, nms: NET.nms, mu: cfg.mu !== undefined ? cfg.mu : -1
+        });
+      });
+    }
+    function srvGuestInput(id, o) {
+      if (!NET.on) return;
+      for (var i = 0; i < NET.G.length; i++) {
+        if (NET.G[i]._srvId === id) {
+          NET.G[i].inT = performance.now();
+          if (o && typeof o === 'object') NET.G[i].inp = netCleanIn(o);
+          break;
+        }
+      }
+    }
+    function srvGuestLeft(id) {
+      if (!NET.on) return;
+      for (var i = 0; i < NET.G.length; i++) {
+        if (NET.G[i]._srvId === id && !NET.G[i].left) {
+          NET.G[i].left = true;
+          if (i === 0) { P.cpu = 1; hum[0] = 0; toast('PLAYER 1 LEFT - A CPU TAKES OVER'); }
+          else {
+            [P].concat(allies, foes).forEach(function(e) { if (e.id === i) { e.net = 0; e.hum = 0; } });
+            hum[i] = 0;
+            toast('PLAYER ' + (i + 1) + ' LEFT - A CPU TAKES OVER');
+          }
+          break;
+        }
+      }
+    }
+    // Fix newRound, startNow (Endless), and humanIn so G[0]=slot0(P), G[1]=slot1, etc.
+    var _origHumanIn = humanIn;
+    humanIn = function(c) {
+      if (c && c.net && NET.G[c.id]) {
+        var ng = NET.G[c.id];
+        if (!ng || ng.left || performance.now() - ng.inT > 7000) return { mv: 0, jump: 0, av: 0, sh: 0, rl: 0, dash: 0, ang: null };
+        return Object.assign({}, ng.inp);
+      }
+      return _origHumanIn(c);
+    };
+    var _origNetGold = netGold;
+    netGold = function(slot, n) {
+      var g = NET.G[slot];
+      if (g && !g.left && g.c.open) try { g.c.send({ t: 'gold', n: n }); } catch (e) {}
+    };
+    var _origNewRound = newRound;
+    newRound = function() {
+      _origNewRound();
+      if (NET.on && NET.role === 'host') {
+        foes.forEach(function(f) { if (f.hum && NET.G[f.id] && !NET.G[f.id].left) f.net = f.id; });
+      }
+    };
+    window.srvStartMatch = srvStartMatch;
+    window.srvGuestInput = srvGuestInput;
+    window.srvGuestLeft = srvGuestLeft;
+    window.netCleanup = netCleanup;
+  `;
+  var endIdx = GAME_CODE.lastIndexOf("})();");
+  var patchedCode = GAME_CODE.slice(0, endIdx) + "\n" + srvHook + "\n})();";
+  vm.runInContext(patchedCode, ctx, { filename: 'game-core.js' });
+
+  ctx.SRV_ON_SEND = onSendToGuest;
+  ctx.SRV_ON_END = onMatchEnd;
+
+  return {
+    startMatch: (cfg, players) => ctx.srvStartMatch(cfg, players),
+    guestInput: (id, o) => ctx.srvGuestInput(id, o),
+    guestLeft: (id) => ctx.srvGuestLeft(id),
+    destroy: () => {
+      try { ctx.netCleanup(); } catch (e) {}
+      for (const t of timers) clearTimeout(t);
+      for (const t of intervals) clearInterval(t);
+      for (const t of rafs.values()) clearTimeout(t);
+      timers.clear(); intervals.clear(); rafs.clear();
+    },
+  };
+}
+
+module.exports = { createRoomVM };
