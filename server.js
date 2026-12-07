@@ -1,12 +1,44 @@
 const http = require('http');
+const fs = require('fs');
+const path = require('path');
 const { WebSocketServer } = require('ws');
 const { createRoomVM } = require('./room-vm');
 
 const PORT = process.env.PORT || 8080;
 const CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+const LB_FILE = path.join(__dirname, 'leaderboard.json');
 
 const rooms = new Map();
+const lbMap = new Map();
 let nextClientId = 1;
+
+try {
+  if (fs.existsSync(LB_FILE)) {
+    const arr = JSON.parse(fs.readFileSync(LB_FILE, 'utf8'));
+    if (Array.isArray(arr)) arr.forEach(r => { if (r && r.name) lbMap.set(r.name.toUpperCase(), r); });
+  }
+} catch (e) {}
+
+function saveLb() {
+  try { fs.writeFileSync(LB_FILE, JSON.stringify(Array.from(lbMap.values()))); } catch (e) {}
+}
+
+function updateLb(name, kills, gold) {
+  const n = String(name || '').trim().toUpperCase().slice(0, 16);
+  if (!n || n === 'PLAYER') return;
+  const k = Math.max(0, Math.min(1e9, Math.round(+kills || 0)));
+  const g = Math.max(0, Math.min(1e9, Math.round(+gold || 0)));
+  const prev = lbMap.get(n) || { name: n, kills: 0, gold: 0, ts: 0 };
+  lbMap.set(n, { name: n, kills: Math.max(prev.kills, k), gold: g, ts: Date.now() });
+  saveLb();
+}
+
+function getLb() {
+  const all = Array.from(lbMap.values());
+  const byKills = all.slice().sort((a, b) => b.kills - a.kills || b.gold - a.gold).slice(0, 20).map(r => ({ n: r.name, v: r.kills }));
+  const byGold = all.slice().sort((a, b) => b.gold - a.gold || b.kills - a.kills).slice(0, 20).map(r => ({ n: r.name, v: r.gold }));
+  return { t: 'lb', kills: byKills, gold: byGold };
+}
 
 function makeCode() {
   for (let tries = 0; tries < 20; tries++) {
@@ -141,6 +173,14 @@ wss.on('connection', (ws) => {
     }
     if (t === 'list') {
       send(ws, { t: 'rooms', l: getRoomList() });
+      return;
+    }
+    if (t === 'lb_set') {
+      updateLb(d.n, d.k, d.g);
+      return;
+    }
+    if (t === 'lb_get') {
+      send(ws, getLb());
       return;
     }
     if (t === 'hi') {
