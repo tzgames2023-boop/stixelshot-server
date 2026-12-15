@@ -3,24 +3,138 @@ const fs = require('fs');
 const path = require('path');
 const { WebSocketServer } = require('ws');
 const { createRoomVM } = require('./room-vm');
+let Pool = null;
+try { ({ Pool } = require('pg')); } catch (e) {}
 
 const PORT = process.env.PORT || 8080;
+const DATABASE_URL = process.env.DATABASE_URL || '';
 const CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const LB_FILE = path.join(__dirname, 'leaderboard.json');
+const PROF_FILE = path.join(__dirname, 'profiles.json');
+const REQ_FILE = path.join(__dirname, 'requests.json');
 
 const rooms = new Map();
 const lbMap = new Map();
+const profMap = new Map();
+const reqMap = new Map();
+const accMap = new Map();
 let nextClientId = 1;
 
+const dbPool = (Pool && DATABASE_URL) ? new Pool({
+  connectionString: DATABASE_URL,
+  ssl: DATABASE_URL.includes('localhost') || DATABASE_URL.includes('127.0.0.1') ? false : { rejectUnauthorized: false }
+}) : null;
+const dbTimers = {};
+function dbSaveKey(k, valFn) {
+  if (!dbPool) return;
+  clearTimeout(dbTimers[k]);
+  dbTimers[k] = setTimeout(() => {
+    dbPool.query(
+      'INSERT INTO stixelshot_store (k, v, updated_at) VALUES ($1, $2::jsonb, $3) ON CONFLICT (k) DO UPDATE SET v = EXCLUDED.v, updated_at = EXCLUDED.updated_at',
+      [k, JSON.stringify(valFn()), Date.now()]
+    ).catch(err => console.error('DB save error', k, err.message));
+  }, 250);
+}
+async function initDb() {
+  if (!dbPool) return;
+  try {
+    await dbPool.query('CREATE TABLE IF NOT EXISTS stixelshot_store (k TEXT PRIMARY KEY, v JSONB NOT NULL, updated_at BIGINT NOT NULL)');
+    const res = await dbPool.query('SELECT k, v FROM stixelshot_store');
+    res.rows.forEach(row => {
+      const v = row.v;
+      if (row.k === 'lb' && Array.isArray(v)) {
+        v.forEach(r => { if (r && (r.id || r.name)) lbMap.set(r.id || r.name.toUpperCase(), r); });
+      } else if (row.k === 'profs' && Array.isArray(v)) {
+        v.forEach(r => { if (r && r.id) profMap.set(r.id, r); });
+      } else if (row.k === 'reqs' && v && typeof v === 'object') {
+        if (v.req && typeof v.req === 'object') Object.keys(v.req).forEach(k => { if (Array.isArray(v.req[k])) reqMap.set(k, v.req[k]); });
+        if (v.acc && typeof v.acc === 'object') Object.keys(v.acc).forEach(k => { if (Array.isArray(v.acc[k])) accMap.set(k, v.acc[k]); });
+      }
+    });
+    console.log(`Neon/Postgres loaded: ${lbMap.size} leaderboard, ${profMap.size} profiles, ${reqMap.size} pending reqs`);
+  } catch (err) {
+    console.error('DB init error:', err.message);
+  }
+}
+
 try {
-  if (fs.existsSync(LB_FILE)) {
+  if (!dbPool && fs.existsSync(LB_FILE)) {
     const arr = JSON.parse(fs.readFileSync(LB_FILE, 'utf8'));
     if (Array.isArray(arr)) arr.forEach(r => { if (r && (r.id || r.name)) lbMap.set(r.id || r.name.toUpperCase(), r); });
   }
 } catch (e) {}
+try {
+  if (!dbPool && fs.existsSync(PROF_FILE)) {
+    const arr = JSON.parse(fs.readFileSync(PROF_FILE, 'utf8'));
+    if (Array.isArray(arr)) arr.forEach(r => { if (r && r.id) profMap.set(r.id, r); });
+  }
+} catch (e) {}
+try {
+  if (!dbPool && fs.existsSync(REQ_FILE)) {
+    const obj = JSON.parse(fs.readFileSync(REQ_FILE, 'utf8'));
+    if (obj && typeof obj === 'object') {
+      if (obj.req && typeof obj.req === 'object') Object.keys(obj.req).forEach(k => { if (Array.isArray(obj.req[k])) reqMap.set(k, obj.req[k]); });
+      if (obj.acc && typeof obj.acc === 'object') Object.keys(obj.acc).forEach(k => { if (Array.isArray(obj.acc[k])) accMap.set(k, obj.acc[k]); });
+    }
+  }
+} catch (e) {}
+initDb();
 
 function saveLb() {
+  if (dbPool) { dbSaveKey('lb', () => Array.from(lbMap.values())); return; }
   try { fs.writeFileSync(LB_FILE, JSON.stringify(Array.from(lbMap.values()))); } catch (e) {}
+}
+function saveProfs() {
+  if (dbPool) { dbSaveKey('profs', () => Array.from(profMap.values())); return; }
+  try { fs.writeFileSync(PROF_FILE, JSON.stringify(Array.from(profMap.values()))); } catch (e) {}
+}
+function saveReqs() {
+  const buildReqs = () => {
+    const req = {}, acc = {};
+    reqMap.forEach((v, k) => { if (v && v.length) req[k] = v; });
+    accMap.forEach((v, k) => { if (v && v.length) acc[k] = v; });
+    return { req, acc };
+  };
+  if (dbPool) { dbSaveKey('reqs', buildReqs); return; }
+  try { fs.writeFileSync(REQ_FILE, JSON.stringify(buildReqs())); } catch (e) {}
+}
+function recordProf(id, name, pf) {
+  const pid = String(id || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 32);
+  if (!pid) return;
+  const n = String(name || 'PLAYER').trim().slice(0, 16) || 'PLAYER';
+  const prev = profMap.get(pid);
+  profMap.set(pid, { id: pid, name: n, pf: pf || (prev && prev.pf) || null, ts: Date.now() });
+  saveProfs();
+}
+function findPlayer(q) {
+  const qs = String(q || '').trim();
+  const qu = qs.toUpperCase();
+  if (!qs) return null;
+  for (const c of wss.clients) {
+    if (c.readyState !== 1 || !c._client) continue;
+    const cl = c._client;
+    if ((cl.pid && cl.pid === qs) || (cl.hi.n && String(cl.hi.n).trim().toUpperCase() === qu)) {
+      return { id: cl.pid || '', n: cl.hi.n || 'PLAYER', online: true, code: cl.room ? cl.room.code : '', inGame: !!(cl.room && cl.room.vm), pf: cl.hi.pf || null, ws: c };
+    }
+  }
+  const pHit = profMap.get(qs) || Array.from(profMap.values()).find(r => r && r.name && r.name.toUpperCase() === qu);
+  if (pHit) return { id: pHit.id || '', n: pHit.name, online: false, code: '', inGame: false, pf: pHit.pf || null, ws: null };
+  const lHit = lbMap.get(qs) || Array.from(lbMap.values()).find(r => r && r.name && r.name.toUpperCase() === qu);
+  if (lHit) return { id: lHit.id || '', n: lHit.name, online: false, code: '', inGame: false, pf: lHit.pf || null, ws: null };
+  return null;
+}
+function flushPendingFor(client) {
+  if (!client || !client.pid || !client.ws || client.ws.readyState !== 1) return;
+  const reqs = reqMap.get(client.pid);
+  if (reqs && reqs.length) {
+    reqs.forEach(r => send(client.ws, { t: 'fr_req_in', fromId: r.fromId, fromName: r.fromName, fromPf: r.fromPf || null }));
+  }
+  const accs = accMap.get(client.pid);
+  if (accs && accs.length) {
+    accs.forEach(a => send(client.ws, { t: 'fr_accepted', id: a.id, name: a.name, pf: a.pf || null }));
+    accMap.delete(client.pid);
+    saveReqs();
+  }
 }
 
 function updateLb(id, name, kills, gold, pf, wave, dw) {
@@ -93,6 +207,7 @@ function broadcastLobby(r) {
   const pl = r.players.map(p => p.hi.wi | 0);
   const nm = r.players.map(p => p.hi.n || '');
   const pf = r.players.map(p => p.hi.pf || null);
+  const id = r.players.map(p => p.pid || '');
   const vt = r.players.map(p => (p.hi.mv >= 0 ? p.hi.mv : -1));
   // Build slotData compatible with client dwRoom
   const C = r.cfg;
@@ -128,6 +243,7 @@ function broadcastLobby(r) {
       sl,
       nm,
       pf,
+      id,
       vt,
     });
   });
@@ -171,10 +287,12 @@ const wss = new WebSocketServer({ server });
 wss.on('connection', (ws) => {
   const client = {
     id: 'c' + (nextClientId++),
+    pid: '',
     ws,
     room: null,
     hi: { wi: 0, sk: 0, bs: 0, n: 'PLAYER', pf: null, mv: -1 },
   };
+  ws._client = client;
 
   ws.on('message', (raw) => {
     let d;
@@ -183,22 +301,150 @@ wss.on('connection', (ws) => {
     const t = d.t;
 
     if (t === 'ping') {
-      send(ws, { t: 'pong', s: d.s });
+      send(ws, { t: 'pong', s: d.s, online: wss.clients.size });
       return;
     }
     if (t === 'list') {
-      send(ws, { t: 'rooms', l: getRoomList() });
+      send(ws, { t: 'rooms', l: getRoomList(), online: wss.clients.size });
       return;
     }
     if (t === 'lb_set') {
       updateLb(d.id, d.n, d.k, d.g, d.pf, d.w, d.dw);
+      recordProf(d.id, d.n, d.pf);
       return;
     }
     if (t === 'lb_get') {
       send(ws, getLb());
       return;
     }
+    if (t === 'fr_status') {
+      const ids = Array.isArray(d.ids) ? d.ids.map(x => String(x || '').slice(0, 32)).filter(Boolean) : [];
+      const names = Array.isArray(d.names) ? d.names.map(x => String(x || '').trim().toUpperCase().slice(0, 16)).filter(Boolean) : [];
+      const list = [];
+      const seen = new Set();
+      for (const c of wss.clients) {
+        if (c.readyState !== 1 || !c._client) continue;
+        const cl = c._client;
+        const cname = String(cl.hi.n || '').trim().toUpperCase();
+        if ((cl.pid && ids.includes(cl.pid)) || (cname && names.includes(cname))) {
+          const key = cl.pid || cname;
+          if (seen.has(key)) continue;
+          seen.add(key);
+          list.push({
+            id: cl.pid || '',
+            n: cl.hi.n || 'PLAYER',
+            online: true,
+            code: cl.room ? cl.room.code : '',
+            inGame: !!(cl.room && cl.room.vm),
+            pf: cl.hi.pf || null,
+          });
+        }
+      }
+      for (const id of ids) {
+        if (seen.has(id)) continue;
+        const r = profMap.get(id) || lbMap.get(id);
+        if (r) {
+          seen.add(id);
+          list.push({ id: r.id || id, n: r.name, online: false, code: '', inGame: false, pf: r.pf || null });
+        }
+      }
+      for (const nm of names) {
+        if (seen.has(nm)) continue;
+        const r = Array.from(profMap.values()).find(x => x && x.name && x.name.toUpperCase() === nm) || Array.from(lbMap.values()).find(x => x && x.name && x.name.toUpperCase() === nm);
+        if (r && !seen.has(r.id || nm)) {
+          seen.add(r.id || nm);
+          list.push({ id: r.id || '', n: r.name, online: false, code: '', inGame: false, pf: r.pf || null });
+        }
+      }
+      send(ws, { t: 'fr_status', list });
+      return;
+    }
+    if (t === 'fr_lookup') {
+      const q = String(d.q || '').trim();
+      const hit = findPlayer(q);
+      if (hit) {
+        send(ws, { t: 'fr_found', u: { id: hit.id, n: hit.n, online: hit.online, code: hit.code, inGame: hit.inGame, pf: hit.pf } });
+      } else {
+        send(ws, { t: 'fr_notfound', q });
+      }
+      return;
+    }
+    if (t === 'fr_request') {
+      const q = String(d.q || '').trim();
+      const hit = findPlayer(q);
+      if (!hit) {
+        send(ws, { t: 'fr_declined', q, reason: 'PLAYER NOT FOUND' });
+        return;
+      }
+      if (hit.id && client.pid && hit.id === client.pid) {
+        send(ws, { t: 'fr_declined', q, reason: 'CANNOT ADD YOURSELF' });
+        return;
+      }
+      const fromId = client.pid || String(d.fromId || '').slice(0, 32);
+      const fromName = client.hi.n || String(d.fromName || 'PLAYER').slice(0, 16);
+      const fromPf = client.hi.pf || d.fromPf || null;
+      if (hit.online && hit.ws) {
+        send(hit.ws, { t: 'fr_req_in', fromId, fromName, fromPf });
+      }
+      if (hit.id) {
+        const arr = reqMap.get(hit.id) || [];
+        if (!arr.some(r => (fromId && r.fromId === fromId) || r.fromName.toUpperCase() === fromName.toUpperCase())) {
+          arr.push({ fromId, fromName, fromPf, ts: Date.now() });
+          reqMap.set(hit.id, arr);
+          saveReqs();
+        }
+      }
+      send(ws, { t: 'fr_req_sent', toId: hit.id, toName: hit.n, online: hit.online, pf: hit.pf });
+      return;
+    }
+    if (t === 'fr_req_accept') {
+      const toId = String(d.toId || '').trim();
+      const toName = String(d.toName || '').trim().toUpperCase();
+      if (client.pid && reqMap.has(client.pid)) {
+        reqMap.set(client.pid, reqMap.get(client.pid).filter(r => !((toId && r.fromId === toId) || (toName && r.fromName.toUpperCase() === toName))));
+        saveReqs();
+      }
+      const myInfo = { id: client.pid || '', name: client.hi.n || 'PLAYER', pf: client.hi.pf || null, ts: Date.now() };
+      const target = findPlayer(toId || toName);
+      if (target && target.online && target.ws) {
+        send(target.ws, { t: 'fr_accepted', id: myInfo.id, name: myInfo.name, pf: myInfo.pf });
+      } else if (toId) {
+        const arr = accMap.get(toId) || [];
+        arr.push(myInfo);
+        accMap.set(toId, arr);
+        saveReqs();
+      }
+      return;
+    }
+    if (t === 'fr_req_decline') {
+      const toId = String(d.toId || '').trim();
+      const toName = String(d.toName || '').trim().toUpperCase();
+      if (client.pid && reqMap.has(client.pid)) {
+        reqMap.set(client.pid, reqMap.get(client.pid).filter(r => !((toId && r.fromId === toId) || (toName && r.fromName.toUpperCase() === toName))));
+        saveReqs();
+      }
+      const target = findPlayer(toId || toName);
+      if (target && target.online && target.ws) {
+        send(target.ws, { t: 'fr_declined', q: client.hi.n || 'PLAYER', reason: 'DECLINED BY PLAYER' });
+      }
+      return;
+    }
+    if (t === 'fr_invite') {
+      const toId = String(d.toId || '').trim();
+      const toName = String(d.toName || '').trim().toUpperCase();
+      const code = String(d.code || '').trim().toUpperCase().slice(0, 5);
+      if (!code) return;
+      for (const c of wss.clients) {
+        if (c.readyState !== 1 || !c._client) continue;
+        const cl = c._client;
+        if ((toId && cl.pid === toId) || (toName && String(cl.hi.n || '').trim().toUpperCase() === toName)) {
+          send(c, { t: 'fr_invited', fromId: client.pid || '', fromName: client.hi.n || 'PLAYER', code });
+        }
+      }
+      return;
+    }
     if (t === 'hi') {
+      if (d.id) client.pid = String(d.id).replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 32);
       client.hi = {
         wi: d.wi | 0,
         sk: d.sk | 0,
@@ -208,6 +454,8 @@ wss.on('connection', (ws) => {
         mv: d.mv !== undefined ? (d.mv | 0) : -1,
         lo: Array.isArray(d.lo) ? [d.lo[0] | 0, d.lo[1] | 0] : [0, 2],
       };
+      recordProf(client.pid, client.hi.n, client.hi.pf);
+      flushPendingFor(client);
       if (client.room && !client.room.vm) broadcastLobby(client.room);
       return;
     }
@@ -215,7 +463,10 @@ wss.on('connection', (ws) => {
       leaveRoom(client);
       const code = makeCode();
       if (!code) { send(ws, { t: 'rej', why: 'busy' }); return; }
-      if (d.hi) client.hi = { wi: d.hi.wi | 0, sk: d.hi.sk | 0, bs: d.hi.bs | 0, n: String(d.hi.n || 'PLAYER').slice(0, 16), pf: d.hi.pf || null, mv: d.hi.mv !== undefined ? (d.hi.mv | 0) : -1 };
+      if (d.hi) {
+        if (d.hi.id) client.pid = String(d.hi.id).replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 32);
+        client.hi = { wi: d.hi.wi | 0, sk: d.hi.sk | 0, bs: d.hi.bs | 0, n: String(d.hi.n || 'PLAYER').slice(0, 16), pf: d.hi.pf || null, mv: d.hi.mv !== undefined ? (d.hi.mv | 0) : -1 };
+      }
       const r = {
         code,
         lock: !!d.lock,
@@ -241,7 +492,10 @@ wss.on('connection', (ws) => {
       if (!r) { send(ws, { t: 'rej', why: 'notfound' }); return; }
       const cap = r.qs ? (r.qs === 5 ? 4 : r.qs * 2) : 8;
       if (r.players.length >= cap) { send(ws, { t: 'rej', why: 'full' }); return; }
-      if (d.hi) client.hi = { wi: d.hi.wi | 0, sk: d.hi.sk | 0, bs: d.hi.bs | 0, n: String(d.hi.n || 'PLAYER').slice(0, 16), pf: d.hi.pf || null, mv: d.hi.mv !== undefined ? (d.hi.mv | 0) : -1 };
+      if (d.hi) {
+        if (d.hi.id) client.pid = String(d.hi.id).replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 32);
+        client.hi = { wi: d.hi.wi | 0, sk: d.hi.sk | 0, bs: d.hi.bs | 0, n: String(d.hi.n || 'PLAYER').slice(0, 16), pf: d.hi.pf || null, mv: d.hi.mv !== undefined ? (d.hi.mv | 0) : -1 };
+      }
       r.players.push(client);
       client.room = r;
       send(ws, { t: 'joined', code });
