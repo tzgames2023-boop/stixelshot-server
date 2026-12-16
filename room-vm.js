@@ -114,13 +114,22 @@ function createRoomVM(onSendToGuest, onMatchEnd) {
     WebSocket: function () { return { close: () => {}, send: () => {} }; },
     addEventListener: () => {},
     removeEventListener: () => {},
-    setTimeout: (fn, ms, ...args) => { const t = setTimeout(fn, ms, ...args); timers.add(t); return t; },
+    setTimeout: (fn, ms, ...args) => {
+      const t = setTimeout(() => { timers.delete(t); fn(...args); }, ms);
+      timers.add(t);
+      return t;
+    },
     clearTimeout: (t) => { timers.delete(t); clearTimeout(t); },
-    setInterval: (fn, ms, ...args) => { const t = setInterval(fn, ms, ...args); intervals.add(t); return t; },
+    setInterval: (fn, ms, ...args) => {
+      const safeMs = (typeof ms === 'number' && ms > 0 && ms < 45) ? 50 : ms;
+      const t = setInterval(fn, safeMs, ...args);
+      intervals.add(t);
+      return t;
+    },
     clearInterval: (t) => { intervals.delete(t); clearInterval(t); },
     requestAnimationFrame: (fn) => {
       const id = nextRaf++;
-      const t = setTimeout(() => { rafs.delete(id); fn(performance.now()); }, 16);
+      const t = setTimeout(() => { rafs.delete(id); fn(performance.now()); }, 32);
       rafs.set(id, t);
       return id;
     },
@@ -168,6 +177,8 @@ function createRoomVM(onSendToGuest, onMatchEnd) {
       keys.w = !!o.jump;
       keys.up = o.av < 0; keys.down = o.av > 0;
       keys.j = !!o.sh; keys.r = !!o.rl;
+      if (o.rl && !g0._rl) doReload();
+      g0._rl = !!o.rl;
       if (o.dash) dashP();
       if (o.ab1 && !g0._ab1) ablUse(ab(P).pick[0] >= 0 ? ab(P).pick[0] : ABL_LST[0][0], P);
       if (o.ab2 && !g0._ab2) ablUse(ab(P).pick[1] >= 0 ? ab(P).pick[1] : ABL_LST[1][0], P);
@@ -184,6 +195,16 @@ function createRoomVM(onSendToGuest, onMatchEnd) {
     loop = function(n) { srvSyncP0(); return _origLoop(n); };
     draw = function() {};
     ui = function() {};
+    bloodOn = false;
+    corpse = function() {};
+    var _origNetHostSnap = netHostSnap;
+    netHostSnap = function() {
+      corpses.length = 0;
+      limbs.length = 0;
+      stains.length = 0;
+      if (parts.length > 20) parts.splice(0, parts.length - 20);
+      return _origNetHostSnap();
+    };
     function srvStartMatch(cfg, players) {
       // players: [{ id, wi, sk, bs, n }]
       var G = players.map(function(pl, idx) {
@@ -214,6 +235,7 @@ function createRoomVM(onSendToGuest, onMatchEnd) {
       setMode(cfg.m || 'duel'); np = n; if (endl) npE = n; else npD = n;
       ablOn = true;
       for (var ak = 0; ak < abOwn.length; ak++) abOwn[ak] = 1;
+      for (var wk = 0; wk < owned.length; wk++) owned[wk] = 1;
       for (var i = 0; i < 8; i++) { hum[i] = i < nh ? 1 : 0; hgun[i] = i < nh ? G[i].wi : -1; dfs[i] = cfg.dif !== undefined ? cfg.dif : 2; if (i < nh && Array.isArray(players[i].lo)) LO[i] = players[i].lo.slice(); }
       wi = G[0].wi; skinSel = G[0].sk; bskSel = G[0].bs;
       if (endl) { for (var i = 0; i < 8; i++) tms[i] = i; }

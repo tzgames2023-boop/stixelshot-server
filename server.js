@@ -180,7 +180,8 @@ function makeCode() {
 
 function send(ws, obj) {
   if (ws && ws.readyState === 1) {
-    try { ws.send(JSON.stringify(obj)); } catch (e) {}
+    if (obj && obj.t === 's' && ws.bufferedAmount > 65536) return;
+    try { ws.send(typeof obj === 'string' ? obj : JSON.stringify(obj)); } catch (e) {}
   }
 }
 
@@ -293,6 +294,8 @@ wss.on('connection', (ws) => {
     hi: { wi: 0, sk: 0, bs: 0, n: 'PLAYER', pf: null, mv: -1 },
   };
   ws._client = client;
+  ws.isAlive = true;
+  ws.on('pong', () => { ws.isAlive = true; });
 
   ws.on('message', (raw) => {
     let d;
@@ -562,6 +565,15 @@ wss.on('connection', (ws) => {
   ws.on('close', () => leaveRoom(client));
   ws.on('error', () => leaveRoom(client));
 });
+
+const heartbeat = setInterval(() => {
+  for (const ws of wss.clients) {
+    if (ws.isAlive === false) { ws.terminate(); continue; }
+    ws.isAlive = false;
+    try { ws.ping(); } catch (e) {}
+  }
+}, 15000);
+wss.on('close', () => clearInterval(heartbeat));
 
 server.listen(PORT, () => {
   console.log(`Stixelshot dedicated server listening on port ${PORT}`);
