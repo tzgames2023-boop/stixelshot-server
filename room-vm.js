@@ -231,7 +231,9 @@ function createRoomVM(onSendToGuest, onMatchEnd) {
       if (dmg <= 0) return;
       var dealt = armHit(target, dmg * GUN_DMG * upA(target));
       target.hp -= dealt;
+      target.nh = 0;
       revCancel(target);
+      splat(target, 6, d.vx || 0);
       target.lk = shooter;
       target.lkT = performance.now();
       target.lkW = (d.w !== undefined) ? (d.w | 0) : shooter.gk;
