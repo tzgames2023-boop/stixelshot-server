@@ -28,7 +28,9 @@ function makeEl(id) {
     getAttribute: () => '',
     appendChild: c => { el.children.push(c); return c; },
     insertBefore: c => { el.children.push(c); return c; },
-    removeChild: () => {},
+    get firstChild() { return el.children[0] || null; },
+    get lastChild() { return el.children[el.children.length - 1] || null; },
+    removeChild: c => { const i = el.children.indexOf(c); if (i >= 0) el.children.splice(i, 1); return c; },
     remove: () => {},
     addEventListener: () => {},
     removeEventListener: () => {},
@@ -195,6 +197,7 @@ function createRoomVM(onSendToGuest, onMatchEnd) {
     loop = function(n) { srvSyncP0(); return _origLoop(n); };
     draw = function() {};
     ui = function() {};
+    kfAdd = function() {};
     bloodOn = false;
     corpse = function() {};
     var _origNetHostSnap = netHostSnap;
