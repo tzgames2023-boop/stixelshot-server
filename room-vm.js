@@ -123,7 +123,7 @@ function createRoomVM(onSendToGuest, onMatchEnd) {
     },
     clearTimeout: (t) => { timers.delete(t); clearTimeout(t); },
     setInterval: (fn, ms, ...args) => {
-      const safeMs = (typeof ms === 'number' && ms > 0 && ms < 45) ? 50 : ms;
+      const safeMs = (typeof ms === 'number' && ms > 0 && ms < 33) ? 33 : ms;
       const t = setInterval(fn, safeMs, ...args);
       intervals.add(t);
       return t;
@@ -188,11 +188,39 @@ function createRoomVM(onSendToGuest, onMatchEnd) {
       if (typeof o.ang === 'number' && isFinite(o.ang)) {
         mouse.used = true; mouse.t = performance.now();
         mouse.sx = W / 2 + (P.x + Math.cos(o.ang) * 120 - cam.x) * cam.z;
-        mouse.sy = H / 2 + (P.y - 26 + Math.sin(o.ang) * 120 - cam.y) * cam.z;
+        mouse.sy = H / 2 + (P.y - 26 * CSC + Math.sin(o.ang) * 120 - cam.y) * cam.z;
       } else {
         mouse.used = false;
       }
+      srvApplyPos(P, o);
     }
+    function srvApplyPos(e, o) {
+      if (!e || !o || e.dead || e.gone || e.dh || e.suck || (e.lt > 0) || freeze || countT > 0 || roundT > 0) return;
+      if (typeof o.x === 'number' && typeof o.y === 'number' && isFinite(o.x) && isFinite(o.y)) {
+        if (Math.hypot(o.x - e.x, o.y - e.y) < 350) {
+          e.x = Math.max(10, Math.min(WW - 10, o.x));
+          e.y = Math.max(-200, Math.min(H + 100, o.y));
+          if (typeof o.vx === 'number' && isFinite(o.vx)) e.vx = o.vx;
+          if (typeof o.vy === 'number' && isFinite(o.vy)) e.vy = o.vy;
+          if (o.dir === 1 || o.dir === -1) e.dir = o.dir;
+        }
+      }
+    }
+    var _origHumanTick = humanTick;
+    humanTick = function(c, dt) {
+      _origHumanTick(c, dt);
+      if (NET.on && c && c.net && NET.G[c.id]) srvApplyPos(c, NET.G[c.id].inp);
+    };
+    var _origNetCleanIn = netCleanIn;
+    netCleanIn = function(o) {
+      var res = _origNetCleanIn(o);
+      if (o && typeof o.x === 'number' && isFinite(o.x)) res.x = o.x;
+      if (o && typeof o.y === 'number' && isFinite(o.y)) res.y = o.y;
+      if (o && typeof o.vx === 'number' && isFinite(o.vx)) res.vx = o.vx;
+      if (o && typeof o.vy === 'number' && isFinite(o.vy)) res.vy = o.vy;
+      if (o && (o.dir === 1 || o.dir === -1)) res.dir = o.dir;
+      return res;
+    };
     var _origLoop = loop;
     loop = function(n) { srvSyncP0(); return _origLoop(n); };
     draw = function() {};
