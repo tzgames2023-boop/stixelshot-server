@@ -178,7 +178,7 @@ function createRoomVM(onSendToGuest, onMatchEnd) {
       keys.a = o.mv < 0; keys.d = o.mv > 0;
       keys.w = !!o.jump;
       keys.up = o.av < 0; keys.down = o.av > 0;
-      keys.j = !!o.sh; keys.r = !!o.rl;
+      keys.j = false; keys.r = !!o.rl;
       if (o.rl && !g0._rl) doReload();
       g0._rl = !!o.rl;
       if (o.dash) dashP();
@@ -208,9 +208,35 @@ function createRoomVM(onSendToGuest, onMatchEnd) {
     }
     var _origHumanTick = humanTick;
     humanTick = function(c, dt) {
+      if (NET.on && c && c.net && NET.G[c.id] && NET.G[c.id].inp) NET.G[c.id].inp.sh = 0;
       _origHumanTick(c, dt);
       if (NET.on && c && c.net && NET.G[c.id]) srvApplyPos(c, NET.G[c.id].inp);
     };
+    function srvGuestHit(id, d) {
+      if (!NET.on || !run || !d) return;
+      var shooter = null;
+      for (var i = 0; i < NET.G.length; i++) {
+        if (NET.G[i]._srvId === id && !NET.G[i].left) {
+          shooter = (i === 0) ? P : ([P].concat(allies, foes).find(function(x) { return x.id === i && x.hum; }) || null);
+          break;
+        }
+      }
+      if (!shooter || shooter.dead || shooter.hp <= 0) return;
+      var tid = d.tid | 0;
+      var target = [P].concat(allies, foes).find(function(x) { return x && x.nid === tid; });
+      if (!target || target === shooter || target.dead || target.hp <= 0 || target.gone || target.dh) return;
+      if (gmode === 'duel' && sameTm(target, shooter)) return;
+      if (target.dsh > 0 || target.abI > 0) return;
+      var dmg = Math.max(0, Math.min(1000, +d.d || 0));
+      if (dmg <= 0) return;
+      var dealt = armHit(target, dmg * GUN_DMG * upA(target));
+      target.hp -= dealt;
+      revCancel(target);
+      target.lk = shooter;
+      target.lkT = performance.now();
+      target.lkW = (d.w !== undefined) ? (d.w | 0) : shooter.gk;
+      target.lkH = !!d.h;
+    }
     var _origNetCleanIn = netCleanIn;
     netCleanIn = function(o) {
       var res = _origNetCleanIn(o);
@@ -336,6 +362,7 @@ function createRoomVM(onSendToGuest, onMatchEnd) {
     };
     window.srvStartMatch = srvStartMatch;
     window.srvGuestInput = srvGuestInput;
+    window.srvGuestHit = srvGuestHit;
     window.srvGuestLeft = srvGuestLeft;
     window.netCleanup = netCleanup;
   `;
@@ -349,6 +376,7 @@ function createRoomVM(onSendToGuest, onMatchEnd) {
   return {
     startMatch: (cfg, players) => ctx.srvStartMatch(cfg, players),
     guestInput: (id, o) => ctx.srvGuestInput(id, o),
+    guestHit: (id, d) => ctx.srvGuestHit(id, d),
     guestLeft: (id) => ctx.srvGuestLeft(id),
     destroy: () => {
       try { ctx.netCleanup(); } catch (e) {}

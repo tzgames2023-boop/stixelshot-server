@@ -560,6 +560,10 @@ wss.on('connection', (ws) => {
       r.vm.guestInput(client.id, d.o);
       return;
     }
+    if (t === 'hit' && r.vm && typeof r.vm.guestHit === 'function') {
+      r.vm.guestHit(client.id, d);
+      return;
+    }
   });
 
   ws.on('close', () => leaveRoom(client));
