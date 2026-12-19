@@ -3,6 +3,14 @@ const fs = require('fs');
 const path = require('path');
 const { WebSocketServer } = require('ws');
 const { createRoomVM } = require('./room-vm');
+function sanGG(g) {
+  if (!g || typeof g !== 'object') return null;
+  const w = {}, s = {}, a = {};
+  if (g.w && typeof g.w === 'object') for (const k of Object.keys(g.w).slice(0, 48)) { const v = g.w[k] | 0; if (v > 0) w[String(k | 0)] = v; }
+  if (g.s && typeof g.s === 'object') for (const k of Object.keys(g.s).slice(0, 48)) { const v = g.s[k] | 0; if (v > 0) s[String(k | 0)] = v; }
+  if (g.a && typeof g.a === 'object') for (const k of Object.keys(g.a).slice(0, 48)) { const arr = g.a[k]; if (Array.isArray(arr)) a[String(k | 0)] = [arr[0] | 0, arr[1] | 0, arr[2] | 0, arr[3] | 0]; }
+  return { w, s, a };
+}
 let Pool = null;
 try { ({ Pool } = require('pg')); } catch (e) {}
 
@@ -610,6 +618,7 @@ wss.on('connection', (ws) => {
         pf: d.pf || null,
         mv: d.mv !== undefined ? (d.mv | 0) : -1,
         lo: Array.isArray(d.lo) ? [d.lo[0] | 0, d.lo[1] | 0] : [0, 2],
+        gg: sanGG(d.gg),
       };
       recordProf(client.pid, client.hi.n, client.hi.pf);
       flushPendingFor(client);
@@ -622,7 +631,7 @@ wss.on('connection', (ws) => {
       if (!code) { send(ws, { t: 'rej', why: 'busy' }); return; }
       if (d.hi) {
         if (d.hi.id) client.pid = String(d.hi.id).replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 32);
-        client.hi = { wi: d.hi.wi | 0, sk: d.hi.sk | 0, bs: d.hi.bs | 0, n: String(d.hi.n || 'PLAYER').slice(0, 16), pf: d.hi.pf || null, mv: d.hi.mv !== undefined ? (d.hi.mv | 0) : -1 };
+        client.hi = { wi: d.hi.wi | 0, sk: d.hi.sk | 0, bs: d.hi.bs | 0, n: String(d.hi.n || 'PLAYER').slice(0, 16), pf: d.hi.pf || null, mv: d.hi.mv !== undefined ? (d.hi.mv | 0) : -1, lo: Array.isArray(d.hi.lo) ? [d.hi.lo[0] | 0, d.hi.lo[1] | 0] : [0, 2], gg: sanGG(d.hi.gg) };
       }
       const r = {
         code,
@@ -651,7 +660,7 @@ wss.on('connection', (ws) => {
       if (r.players.length >= cap) { send(ws, { t: 'rej', why: 'full' }); return; }
       if (d.hi) {
         if (d.hi.id) client.pid = String(d.hi.id).replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 32);
-        client.hi = { wi: d.hi.wi | 0, sk: d.hi.sk | 0, bs: d.hi.bs | 0, n: String(d.hi.n || 'PLAYER').slice(0, 16), pf: d.hi.pf || null, mv: d.hi.mv !== undefined ? (d.hi.mv | 0) : -1 };
+        client.hi = { wi: d.hi.wi | 0, sk: d.hi.sk | 0, bs: d.hi.bs | 0, n: String(d.hi.n || 'PLAYER').slice(0, 16), pf: d.hi.pf || null, mv: d.hi.mv !== undefined ? (d.hi.mv | 0) : -1, lo: Array.isArray(d.hi.lo) ? [d.hi.lo[0] | 0, d.hi.lo[1] | 0] : [0, 2], gg: sanGG(d.hi.gg) };
       }
       r.players.push(client);
       client.room = r;
@@ -707,6 +716,7 @@ wss.on('connection', (ws) => {
         bs: p.hi.bs | 0,
         n: p.hi.n || 'PLAYER',
         lo: p.hi.lo || [0, 2],
+        gg: p.hi.gg || null,
       })));
       return;
     }

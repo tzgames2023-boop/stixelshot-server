@@ -308,7 +308,7 @@ function createRoomVM(onSendToGuest, onMatchEnd) {
       for (var ak = 0; ak < abOwn.length; ak++) abOwn[ak] = 1;
       for (var wk = 0; wk < owned.length; wk++) owned[wk] = 1;
       for (var i = 0; i < 8; i++) { hum[i] = i < nh ? 1 : 0; hgun[i] = i < nh ? G[i].wi : -1; dfs[i] = cfg.dif !== undefined ? cfg.dif : 2; if (i < nh && Array.isArray(players[i].lo)) LO[i] = players[i].lo.slice(); }
-      wi = G[0].wi; skinSel = G[0].sk; bskSel = G[0].bs;
+      wi = G[0].wi; skinSel = G[0].sk; bskSel = G[0].bs; gunAttEq = (G[0].gg && G[0].gg.a) ? G[0].gg.a : {};
       if (bgOn) {
         var isTdm = bgMode === 'tdm';
         for (var i = 0; i < 8; i++) tms[i] = isTdm ? (i % 2) : i;
@@ -334,8 +334,8 @@ function createRoomVM(onSendToGuest, onMatchEnd) {
       loadMap(cfg.map | 0);
       startNow();
       ab(P).pick = LO[0].slice();
-      foes.concat(allies).forEach(function(u) { if (u && u.hum && LO[u.id]) ab(u).pick = LO[u.id].slice(); });
-      var cos = G.map(function(g) { return [g.sk, g.bs]; });
+      foes.concat(allies).forEach(function(u) { if (u && u.hum && LO[u.id]) ab(u).pick = LO[u.id].slice(); if (u && u.hum && G[u.id] && G[u.id].gg) { u._gg = G[u.id].gg; u.am = entGunMag(u, u.gk); } });
+      var cos = G.map(function(g) { return [g.sk, g.bs, g.gg || null]; });
       for (var ci = G.length; ci < np; ci++) cos.push(fitFor(ci));
       G.forEach(function(g, j) {
         g.c.send({
