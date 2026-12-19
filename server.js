@@ -12,18 +12,25 @@ const CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const LB_FILE = path.join(__dirname, 'leaderboard.json');
 const PROF_FILE = path.join(__dirname, 'profiles.json');
 const REQ_FILE = path.join(__dirname, 'requests.json');
+const FR_FILE = path.join(__dirname, 'friends.json');
+const SAVE_FILE = path.join(__dirname, 'saves.json');
 
 const rooms = new Map();
 const lbMap = new Map();
 const profMap = new Map();
 const reqMap = new Map();
 const accMap = new Map();
+const frMap = new Map();
+const saveMap = new Map();
 let nextClientId = 1;
 
 const dbPool = (Pool && DATABASE_URL) ? new Pool({
   connectionString: DATABASE_URL,
   ssl: DATABASE_URL.includes('localhost') || DATABASE_URL.includes('127.0.0.1') ? false : { rejectUnauthorized: false }
 }) : null;
+if (dbPool) dbPool.on('error', err => console.error('DB pool error:', err.message));
+process.on('uncaughtException', err => console.error('Uncaught exception:', err && err.stack || err));
+process.on('unhandledRejection', err => console.error('Unhandled rejection:', err));
 const dbTimers = {};
 function dbSaveKey(k, valFn) {
   if (!dbPool) return;
@@ -49,9 +56,13 @@ async function initDb() {
       } else if (row.k === 'reqs' && v && typeof v === 'object') {
         if (v.req && typeof v.req === 'object') Object.keys(v.req).forEach(k => { if (Array.isArray(v.req[k])) reqMap.set(k, v.req[k]); });
         if (v.acc && typeof v.acc === 'object') Object.keys(v.acc).forEach(k => { if (Array.isArray(v.acc[k])) accMap.set(k, v.acc[k]); });
+      } else if (row.k === 'friends' && v && typeof v === 'object') {
+        Object.keys(v).forEach(k => { if (Array.isArray(v[k])) frMap.set(k, v[k]); });
+      } else if (row.k === 'saves' && v && typeof v === 'object') {
+        Object.keys(v).forEach(k => { if (v[k] && typeof v[k] === 'object') saveMap.set(k, v[k]); });
       }
     });
-    console.log(`Neon/Postgres loaded: ${lbMap.size} leaderboard, ${profMap.size} profiles, ${reqMap.size} pending reqs`);
+    console.log(`Neon/Postgres loaded: ${lbMap.size} leaderboard, ${profMap.size} profiles, ${reqMap.size} pending reqs, ${saveMap.size} saves`);
   } catch (err) {
     console.error('DB init error:', err.message);
   }
@@ -78,6 +89,18 @@ try {
     }
   }
 } catch (e) {}
+try {
+  if (!dbPool && fs.existsSync(FR_FILE)) {
+    const obj = JSON.parse(fs.readFileSync(FR_FILE, 'utf8'));
+    if (obj && typeof obj === 'object') Object.keys(obj).forEach(k => { if (Array.isArray(obj[k])) frMap.set(k, obj[k]); });
+  }
+} catch (e) {}
+try {
+  if (!dbPool && fs.existsSync(SAVE_FILE)) {
+    const obj = JSON.parse(fs.readFileSync(SAVE_FILE, 'utf8'));
+    if (obj && typeof obj === 'object') Object.keys(obj).forEach(k => { if (obj[k] && typeof obj[k] === 'object') saveMap.set(k, obj[k]); });
+  }
+} catch (e) {}
 initDb();
 
 function saveLb() {
@@ -97,6 +120,87 @@ function saveReqs() {
   };
   if (dbPool) { dbSaveKey('reqs', buildReqs); return; }
   try { fs.writeFileSync(REQ_FILE, JSON.stringify(buildReqs())); } catch (e) {}
+}
+function saveFr() {
+  const buildFr = () => {
+    const out = {};
+    frMap.forEach((v, k) => { if (v && v.length) out[k] = v; });
+    return out;
+  };
+  if (dbPool) { dbSaveKey('friends', buildFr); return; }
+  try { fs.writeFileSync(FR_FILE, JSON.stringify(buildFr())); } catch (e) {}
+}
+function saveCloud() {
+  const buildSaves = () => {
+    const out = {};
+    saveMap.forEach((v, k) => { if (v && typeof v === 'object') out[k] = v; });
+    return out;
+  };
+  if (dbPool) { dbSaveKey('saves', buildSaves); return; }
+  try { fs.writeFileSync(SAVE_FILE, JSON.stringify(buildSaves())); } catch (e) {}
+}
+function getSaveFor(pid, name) {
+  const p = String(pid || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 32);
+  const nu = String(name || '').trim().toUpperCase().slice(0, 16);
+  const byP = p ? saveMap.get(p) : null;
+  const byN = (nu && nu !== 'PLAYER') ? saveMap.get('name:' + nu) : null;
+  if (byP && byN) return (byP.ts || 0) >= (byN.ts || 0) ? byP : byN;
+  return byP || byN || null;
+}
+function getFrFor(pid, name) {
+  const out = [];
+  const seen = new Set();
+  const addList = (arr) => {
+    if (!Array.isArray(arr)) return;
+    arr.forEach(f => {
+      if (!f || (!f.id && !f.name)) return;
+      const k = (f.id || f.name.toUpperCase());
+      if (seen.has(k)) return;
+      seen.add(k);
+      out.push(f);
+    });
+  };
+  if (pid) addList(frMap.get(pid));
+  const nu = String(name || '').trim().toUpperCase().slice(0, 16);
+  if (nu && nu !== 'PLAYER') addList(frMap.get('name:' + nu));
+  return out;
+}
+function addFriendEdge(ownerPid, entry, ownerName) {
+  const pid = String(ownerPid || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 32);
+  const nu = String(ownerName || '').trim().toUpperCase().slice(0, 16);
+  const keys = [];
+  if (pid) keys.push(pid);
+  if (nu && nu !== 'PLAYER') keys.push('name:' + nu);
+  if (!keys.length || !entry) return false;
+  const fid = String(entry.id || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 32);
+  const fnm = String(entry.name || entry.n || 'PLAYER').trim().slice(0, 16) || 'PLAYER';
+  if (fid && fid === pid) return false;
+  keys.forEach(k => {
+    const arr = frMap.get(k) || [];
+    const idx = arr.findIndex(f => (fid && f.id === fid) || f.name.toUpperCase() === fnm.toUpperCase());
+    if (idx >= 0) {
+      if (fid) arr[idx].id = fid;
+      if (fnm) arr[idx].name = fnm;
+      if (entry.pf) arr[idx].pf = entry.pf;
+    } else {
+      arr.unshift({ id: fid, name: fnm, pf: entry.pf || null, addedAt: entry.addedAt || Date.now() });
+    }
+    frMap.set(k, arr);
+  });
+  return true;
+}
+function removeFriendEdge(ownerPid, fid, fnm, ownerName) {
+  const pid = String(ownerPid || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 32);
+  const nu = String(ownerName || '').trim().toUpperCase().slice(0, 16);
+  const keys = [];
+  if (pid) keys.push(pid);
+  if (nu && nu !== 'PLAYER') keys.push('name:' + nu);
+  if (!keys.length) return;
+  const cid = String(fid || '').trim(), cn = String(fnm || '').trim().toUpperCase();
+  keys.forEach(k => {
+    if (frMap.has(k)) frMap.set(k, frMap.get(k).filter(f => !((cid && f.id === cid) || (cn && f.name.toUpperCase() === cn))));
+  });
+  saveFr();
 }
 function recordProf(id, name, pf) {
   const pid = String(id || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 32);
@@ -135,9 +239,12 @@ function flushPendingFor(client) {
     accMap.delete(client.pid);
     saveReqs();
   }
+  send(client.ws, { t: 'fr_list', list: getFrFor(client.pid, client.hi.n) });
+  const sv = getSaveFor(client.pid, client.hi.n);
+  if (sv && sv.data) send(client.ws, { t: 'save_data', data: sv.data, ts: sv.ts || 0 });
 }
 
-function updateLb(id, name, kills, gold, pf, wave, dw) {
+function updateLb(id, name, kills, gold, pf, wave, dw, ct) {
   const n = String(name || '').trim().toUpperCase().slice(0, 16);
   if (!n || n === 'PLAYER') return;
   const pid = String(id || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 32);
@@ -146,7 +253,8 @@ function updateLb(id, name, kills, gold, pf, wave, dw) {
   const g = Math.max(0, Math.min(1e9, Math.round(+gold || 0)));
   const w = Math.max(0, Math.min(99999, Math.round(+wave || 0)));
   const d = Math.max(0, Math.min(99999, Math.round(+dw || 0)));
-  const prev = lbMap.get(key) || { id: key, name: n, kills: 0, gold: 0, wave: 0, dw: 0, pf: null, ts: 0 };
+  const c = Math.max(0, Math.min(99999, Math.round((+ct || 0) * 10) / 10));
+  const prev = lbMap.get(key) || { id: key, name: n, kills: 0, gold: 0, wave: 0, dw: 0, ct: 0, pf: null, ts: 0 };
   lbMap.set(key, {
     id: key,
     name: n,
@@ -154,6 +262,7 @@ function updateLb(id, name, kills, gold, pf, wave, dw) {
     gold: g,
     wave: Math.max(prev.wave || 0, w),
     dw: Math.max(prev.dw || 0, d),
+    ct: Math.max(prev.ct || 0, c),
     pf: pf || prev.pf || null,
     ts: Date.now()
   });
@@ -166,7 +275,8 @@ function getLb() {
   const byGold = all.slice().sort((a, b) => b.gold - a.gold || b.kills - a.kills).slice(0, 20).map(r => ({ id: r.id || r.name, n: r.name, v: r.gold, pf: r.pf || null }));
   const byWave = all.slice().filter(r => (r.wave || 0) > 0).sort((a, b) => (b.wave || 0) - (a.wave || 0) || b.kills - a.kills).slice(0, 20).map(r => ({ id: r.id || r.name, n: r.name, v: r.wave || 0, pf: r.pf || null }));
   const byDw = all.slice().filter(r => (r.dw || 0) > 0).sort((a, b) => (b.dw || 0) - (a.dw || 0) || b.kills - a.kills).slice(0, 20).map(r => ({ id: r.id || r.name, n: r.name, v: r.dw || 0, pf: r.pf || null }));
-  return { t: 'lb', kills: byKills, gold: byGold, wave: byWave, dw: byDw };
+  const byCore = all.slice().filter(r => (r.ct || 0) > 0).sort((a, b) => (b.ct || 0) - (a.ct || 0) || b.kills - a.kills).slice(0, 20).map(r => ({ id: r.id || r.name, n: r.name, v: r.ct || 0, pf: r.pf || null }));
+  return { t: 'lb', kills: byKills, gold: byGold, wave: byWave, dw: byDw, core: byCore };
 }
 
 function makeCode() {
@@ -312,7 +422,7 @@ wss.on('connection', (ws) => {
       return;
     }
     if (t === 'lb_set') {
-      updateLb(d.id, d.n, d.k, d.g, d.pf, d.w, d.dw);
+      updateLb(d.id, d.n, d.k, d.g, d.pf, d.w, d.dw, d.ct);
       recordProf(d.id, d.n, d.pf);
       return;
     }
@@ -409,6 +519,15 @@ wss.on('connection', (ws) => {
       }
       const myInfo = { id: client.pid || '', name: client.hi.n || 'PLAYER', pf: client.hi.pf || null, ts: Date.now() };
       const target = findPlayer(toId || toName);
+      if (client.pid) {
+        addFriendEdge(client.pid, { id: (target && target.id) || toId, name: (target && target.n) || d.toName || 'PLAYER', pf: target ? target.pf : null }, client.hi.n);
+      }
+      if (target && target.id) {
+        addFriendEdge(target.id, myInfo, target.n);
+      } else if (toId) {
+        addFriendEdge(toId, myInfo, d.toName);
+      }
+      saveFr();
       if (target && target.online && target.ws) {
         send(target.ws, { t: 'fr_accepted', id: myInfo.id, name: myInfo.name, pf: myInfo.pf });
       } else if (toId) {
@@ -417,6 +536,41 @@ wss.on('connection', (ws) => {
         accMap.set(toId, arr);
         saveReqs();
       }
+      return;
+    }
+    if (t === 'fr_add_sync') {
+      if (!client.pid && (!client.hi.n || client.hi.n === 'PLAYER')) return;
+      let changed = false;
+      if (Array.isArray(d.list)) {
+        d.list.slice(0, 100).forEach(entry => {
+          if (addFriendEdge(client.pid, entry, client.hi.n)) changed = true;
+        });
+      }
+      if (changed) saveFr();
+      send(ws, { t: 'fr_list', list: getFrFor(client.pid, client.hi.n) });
+      return;
+    }
+    if (t === 'fr_list_get') {
+      if (client.pid || (client.hi.n && client.hi.n !== 'PLAYER')) send(ws, { t: 'fr_list', list: getFrFor(client.pid, client.hi.n) });
+      return;
+    }
+    if (t === 'save_set') {
+      const pid = String(d.id || client.pid || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 32);
+      const nu = String(d.n || client.hi.n || '').trim().toUpperCase().slice(0, 16);
+      if ((!pid && (!nu || nu === 'PLAYER')) || !d.data || typeof d.data !== 'object') return;
+      const rec = { id: pid, name: nu, data: d.data, ts: Date.now() };
+      if (pid) saveMap.set(pid, rec);
+      if (nu && nu !== 'PLAYER') saveMap.set('name:' + nu, rec);
+      saveCloud();
+      return;
+    }
+    if (t === 'save_get') {
+      const sv = getSaveFor(d.id || client.pid, d.n || client.hi.n);
+      if (sv && sv.data) send(ws, { t: 'save_data', data: sv.data, ts: sv.ts || 0 });
+      return;
+    }
+    if (t === 'fr_remove') {
+      if (client.pid || (client.hi.n && client.hi.n !== 'PLAYER')) removeFriendEdge(client.pid, d.id, d.name, client.hi.n);
       return;
     }
     if (t === 'fr_req_decline') {
@@ -441,7 +595,7 @@ wss.on('connection', (ws) => {
         if (c.readyState !== 1 || !c._client) continue;
         const cl = c._client;
         if ((toId && cl.pid === toId) || (toName && String(cl.hi.n || '').trim().toUpperCase() === toName)) {
-          send(c, { t: 'fr_invited', fromId: client.pid || '', fromName: client.hi.n || 'PLAYER', code });
+          send(c, { t: 'fr_invited', fromId: client.pid || '', fromName: client.hi.n || 'PLAYER', code, chal: !!d.chal });
         }
       }
       return;

@@ -175,6 +175,7 @@ function createRoomVM(onSendToGuest, onMatchEnd) {
       if (!g0 || g0.left) { P.id = 0; P.cpu = 1; hum[0] = 0; return; }
       P.cpu = 0; hum[0] = 1;
       var o = g0.inp || {};
+      if (o.gk >= 0 && o.gk < WEAPONS.length && o.gk !== P.gk) { P.gk = o.gk; wi = o.gk; reloading = 0; P.burst = 0; }
       keys.a = o.mv < 0; keys.d = o.mv > 0;
       keys.w = !!o.jump;
       keys.up = o.av < 0; keys.down = o.av > 0;
@@ -284,22 +285,52 @@ function createRoomVM(onSendToGuest, onMatchEnd) {
           }
         };
       });
-      var endl = cfg.m === 'endless', cap = endl ? 4 : 8, nh = G.length;
-      var nc = Math.max(0, Math.min(cfg.cpu | 0, cap - nh)), n = nh + nc;
-      if (endl && nh > 4) { nh = 4; n = 4; nc = 0; }
-      if (!endl && n < 2) { nc = 1; n = 2; }
+      var endl = cfg.m === 'endless', isDwv = !!(endl && cfg.dwv && !cfg.core), cap = endl ? 4 : 8, nh = G.length;
+      if (isDwv) {
+        if (nh > 4) nh = 4;
+        var cpuN = Math.min(4, nh);
+        n = Math.min(8, nh + cpuN);
+        nc = n - nh;
+      } else {
+        var nc = Math.max(0, Math.min(cfg.cpu | 0, cap - nh)), n = nh + nc;
+        if (endl && nh > 4) { nh = 4; n = 4; nc = 0; }
+        if (!endl && n < 2) { nc = 1; n = 2; }
+      }
       NET.on = true; NET.role = 'host'; NET.seq = 0; NET.q = []; NET.nid = 0;
       NET.G = G; NET.me = -1;
       NET.nms = G.map(function(q) { return nsan(q.n || ''); });
-      setMode(cfg.m || 'duel'); np = n; if (endl) npE = n; else npD = n;
+      coreOn = !!(endl && cfg.core);
+      if (coreOn) cfg.map = 4;
+      bgOn = !!cfg.bg; bgMode = cfg.bgMode || 'tdm'; bgTier = [0, 0, 0, 0, 0, 0, 0, 0];
+      DWV.active = isDwv ? 1 : 0; DWV.n = 0; DWV.k = 0; DWV.a = 0; DWV.fm = nh > 1 ? 1 : 0;
+      setMode((endl && !isDwv) ? 'endless' : 'duel'); np = n; if (endl && !isDwv) npE = n; else npD = n;
       ablOn = true;
       for (var ak = 0; ak < abOwn.length; ak++) abOwn[ak] = 1;
       for (var wk = 0; wk < owned.length; wk++) owned[wk] = 1;
       for (var i = 0; i < 8; i++) { hum[i] = i < nh ? 1 : 0; hgun[i] = i < nh ? G[i].wi : -1; dfs[i] = cfg.dif !== undefined ? cfg.dif : 2; if (i < nh && Array.isArray(players[i].lo)) LO[i] = players[i].lo.slice(); }
       wi = G[0].wi; skinSel = G[0].sk; bskSel = G[0].bs;
-      if (endl) { for (var i = 0; i < 8; i++) tms[i] = i; }
+      if (bgOn) {
+        var isTdm = bgMode === 'tdm';
+        for (var i = 0; i < 8; i++) tms[i] = isTdm ? (i % 2) : i;
+        revDuel = false; duelFF = false; duelStyle = 'rounds'; duelDrops = true; duelHaz = false; duelMut = false; mapRand = false;
+      } else if (isDwv) {
+        for (var i = 0; i < 8; i++) tms[i] = i < nh ? 0 : 1;
+        revDuel = true; duelFF = false; duelStyle = 'rounds'; duelFT = 5; duelTL = 45; duelDrops = true; duelHaz = true; duelMut = false; mapRand = true; cpuGuns = [];
+      } else if (endl) { for (var i = 0; i < 8; i++) tms[i] = i; }
       else { var f = cfg.fmt | 0; if (f === 2 && nc === 0) f = 0; for (var i = 0; i < 8; i++) tms[i] = f === 0 ? i : f === 1 ? i % 2 : (i < nh ? 0 : 1); }
-      revDuel = !!cfg.rv; duelStyle = cfg.sty ? 'stocks' : 'rounds';
+      if (!isDwv) {
+        revDuel = !!cfg.rv; duelStyle = cfg.sty ? 'stocks' : 'rounds';
+        if (cfg.ft !== undefined) duelFT = Math.max(1, Math.min(25, cfg.ft | 0));
+        if (cfg.stk !== undefined) duelStk = Math.max(1, Math.min(20, cfg.stk | 0));
+        if (cfg.tl !== undefined) duelTL = Math.max(0, Math.min(300, cfg.tl | 0));
+        if (cfg.ff !== undefined) duelFF = !!cfg.ff;
+        if (cfg.dr !== undefined) duelDrops = !!cfg.dr;
+        if (cfg.hz !== undefined) duelHaz = !!cfg.hz;
+        if (cfg.mu !== undefined) duelMut = !!cfg.mu;
+        if (cfg.ch !== undefined) duelChute = !!cfg.ch;
+        if (cfg.dk && typeof cfg.dk === 'object') duelKinds = Object.assign({}, duelKinds, cfg.dk);
+        if (cfg.cz && typeof cfg.cz === 'object') duelCrazy = Object.assign({}, duelCrazy, cfg.cz);
+      }
       loadMap(cfg.map | 0);
       startNow();
       ab(P).pick = LO[0].slice();
@@ -311,6 +342,9 @@ function createRoomVM(onSendToGuest, onMatchEnd) {
           t: 'go', m: gmode, map: mapSel, WW: WW, WB: WB, plats: plats,
           me: j, np: np, hum: hum.slice(0, np), tms: tms.slice(0, np),
           rv: revDuel ? 1 : 0, sty: duelStyle === 'stocks' ? 1 : 0,
+          ff: duelFF ? 1 : 0, ft: duelFT, stk: duelStk, tl: duelTL,
+          core: coreOn ? 1 : 0, dwv: DWV.active ? 1 : 0, bg: bgOn ? 1 : 0, bgMode: bgMode,
+          guns: G.map(function(q) { return q.wi | 0; }),
           cos: cos, nms: NET.nms, mu: cfg.mu !== undefined ? cfg.mu : -1
         });
       });
@@ -359,7 +393,8 @@ function createRoomVM(onSendToGuest, onMatchEnd) {
     newRound = function() {
       _origNewRound();
       if (NET.on && NET.role === 'host') {
-        foes.forEach(function(f) { if (f.hum && NET.G[f.id] && !NET.G[f.id].left) f.net = f.id; });
+        if (P && LO[0]) ab(P).pick = LO[0].slice();
+        foes.forEach(function(f) { if (f.hum && NET.G[f.id] && !NET.G[f.id].left) { f.net = f.id; if (LO[f.id]) ab(f).pick = LO[f.id].slice(); } });
       }
     };
     window.srvStartMatch = srvStartMatch;
