@@ -2084,6 +2084,11 @@ function swapWeapon(){
  var tgt=secOn?secWi:priWi;
  if(!owned[tgt]&&!TUT.rng)tgt=secOn?(owned[0]?0:20):(owned[11]?11:0);
  wi=tgt;P.gk=wi;reloading=0;P.burst=0;P.cd=.12;
+ P.sch=0;P.schg=0;P.mf=0;P.pd=0;P.pair=0;
+ if(typeof RLM!=='undefined')RLM.on=0;
+ if(typeof sbChg!=='undefined'){sbChg=0;sbReady=0}
+ if(typeof ammo!=='undefined'&&(typeof ammo[wi]!=='number'||isNaN(ammo[wi])))ammo[wi]=gunMag(wi);
+ if(typeof NET!=='undefined'&&NET.on&&NET.role==='join'){NET.shT=0;NET.rlT=0}
  $('g').textContent=WEAPONS[wi].n;
  drawGunIcon();ui();sfx('cock');
  toast((secOn?'SECONDARY: ':'PRIMARY: ')+WEAPONS[wi].n.toUpperCase());
@@ -4983,9 +4988,8 @@ if(!P.dead&&!P.dh){if(P.sc){x.save();x.translate(P.x,P.y);x.scale(P.sc,P.sc);x.t
  x.setTransform(1,0,0,1,0,0);crush()}
 var gctx=$('gunc').getContext('2d'),gctx2=$('gunc2')?$('gunc2').getContext('2d'):null,hctx=$('headc').getContext('2d');
 var HEAD=['....XXXX....','..XXXXXXXX..','.XXXXXXXXXX.','.XXXXXXXXXX.','XXXXXXXXXXXX','XXXXXXXXXXXX','XXXXXXXXXXXX','XXXXXXXXXXXX','.XXXXXXXXXX.','.XXXXXXXXXX.','..XXXXXXXX..','....XXXX....'];
-function drawGunIcon(){var sv=x;x=gctx;x.setTransform(1,0,0,1,0,0);x.clearRect(0,0,72,30);x.translate(wi===7?3:wi===8?9:wi===18||wi===19?2:14,15);if(wi===7||wi===8)x.scale(.85,.85);else if(wi===18||wi===19)x.scale(.74,.74);gunWrapCur=gunWrapCurFor(wi);gunSkinCur=gskinEqFor(wi);gunAttCur=attEqFor(wi);gun(wi,'#fff1e8',false,true);gunWrapCur=null;gunSkinCur=0;gunAttCur=null;x.setTransform(1,0,0,1,0,0);
- if(gctx2){var g2el=$('gunc2');if(CHAL.on&&CHAL.cur&&CHAL.cur.wep!=null){if(g2el)g2el.style.display='none'}else{if(g2el)g2el.style.display='';var alt=secOn?priWi:secWi;x=gctx2;x.setTransform(1,0,0,1,0,0);x.clearRect(0,0,52,22);x.scale(.72,.72);x.translate(alt===7?3:alt===8?9:alt===18||alt===19?2:14,15);if(alt===7||alt===8)x.scale(.85,.85);else if(alt===18||alt===19)x.scale(.74,.74);gunWrapCur=null;gunSkinCur=gskinEqFor(alt);gunAttCur=attEqFor(alt);gun(alt,'#fff1e8',false,true);gunSkinCur=0;gunAttCur=null;x.setTransform(1,0,0,1,0,0)}}
- x=sv}
+function drawGunIcon(){var sv=x;try{if(gctx){x=gctx;x.setTransform(1,0,0,1,0,0);x.clearRect(0,0,72,30);x.translate(wi===7?3:wi===8?9:wi===18||wi===19?2:14,15);if(wi===7||wi===8)x.scale(.85,.85);else if(wi===18||wi===19)x.scale(.74,.74);gunWrapCur=gunWrapCurFor(wi);gunSkinCur=gskinEqFor(wi);gunAttCur=attEqFor(wi);gun(wi,'#fff1e8',false,true);gunWrapCur=null;gunSkinCur=0;gunAttCur=null;x.setTransform(1,0,0,1,0,0);}
+ if(gctx2){var g2el=$('gunc2');if(CHAL.on&&CHAL.cur&&CHAL.cur.wep!=null){if(g2el)g2el.style.display='none'}else{if(g2el)g2el.style.display='';var alt=secOn?priWi:secWi;x=gctx2;x.setTransform(1,0,0,1,0,0);x.clearRect(0,0,52,22);x.scale(.72,.72);x.translate(alt===7?3:alt===8?9:alt===18||alt===19?2:14,15);if(alt===7||alt===8)x.scale(.85,.85);else if(alt===18||alt===19)x.scale(.74,.74);gunWrapCur=null;gunSkinCur=gskinEqFor(alt);gunAttCur=attEqFor(alt);gun(alt,'#fff1e8',false,true);gunSkinCur=0;gunAttCur=null;x.setTransform(1,0,0,1,0,0)}}}finally{gunWrapCur=null;gunSkinCur=0;gunAttCur=null;x=sv}}
 function drawHead(){var hpP=hudP();paintHead(hctx,hpP.hp,fc(hpP),crying(hpP),hpP===P?skinSel:(hpP.skn||0))}
 function crying(e){return !!(e.dead&&!e.gone&&!e.fin&&mateAlive(e))}
 function paintHead(hctx,h,col,cry,sk){
