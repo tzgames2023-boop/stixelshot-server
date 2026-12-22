@@ -1,6 +1,7 @@
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
+const crypto = require('crypto');
 const { WebSocketServer } = require('ws');
 const { createRoomVM } = require('./room-vm');
 function sanGG(g) {
@@ -29,6 +30,7 @@ const PROF_FILE = path.join(__dirname, 'profiles.json');
 const REQ_FILE = path.join(__dirname, 'requests.json');
 const FR_FILE = path.join(__dirname, 'friends.json');
 const SAVE_FILE = path.join(__dirname, 'saves.json');
+const AUTH_FILE = path.join(__dirname, 'auth.json');
 
 const rooms = new Map();
 const lbMap = new Map();
@@ -37,6 +39,45 @@ const reqMap = new Map();
 const accMap = new Map();
 const frMap = new Map();
 const saveMap = new Map();
+const authMap = new Map();
+function hashPw(pw, salt) {
+  const s = salt || crypto.randomBytes(16).toString('hex');
+  const h = crypto.scryptSync(String(pw), s, 32).toString('hex');
+  return { salt: s, hash: h };
+}
+function verifyPw(pw, rec) {
+  if (!rec || !rec.salt || !rec.hash) return false;
+  try {
+    const a = Buffer.from(crypto.scryptSync(String(pw), rec.salt, 32).toString('hex'), 'hex');
+    const b = Buffer.from(rec.hash, 'hex');
+    return a.length === b.length && crypto.timingSafeEqual(a, b);
+  } catch (e) { return false; }
+}
+function saveAuth() {
+  const buildAuth = () => {
+    const out = {};
+    authMap.forEach((v, k) => { if (v && typeof v === 'object') out[k] = v; });
+    return out;
+  };
+  if (dbPool) { dbSaveKey('auth', buildAuth); return; }
+  try { fs.writeFileSync(AUTH_FILE, JSON.stringify(buildAuth())); } catch (e) {}
+}
+function legacyExists(nu) {
+  if (!nu || nu === 'PLAYER') return null;
+  const sv = saveMap.get('name:' + nu);
+  if (sv) return sv.id || '';
+  for (const [, r] of lbMap) if (r && String(r.name || '').toUpperCase() === nu) return r.id || '';
+  for (const [, r] of profMap) if (r && String(r.name || '').toUpperCase() === nu) return r.id || '';
+  return null;
+}
+function ensureSeedAccounts() {
+  if (!authMap.has('CHASEYCAKES')) {
+    const { salt, hash } = hashPw('CTJVD699');
+    const existingPid = legacyExists('CHASEYCAKES') || ('p_chasey_' + crypto.randomBytes(4).toString('hex'));
+    authMap.set('CHASEYCAKES', { name: 'CHASEYCAKES', salt, hash, pid: existingPid, ts: Date.now() });
+    saveAuth();
+  }
+}
 let nextClientId = 1;
 
 const dbPool = (Pool && DATABASE_URL) ? new Pool({
@@ -87,6 +128,8 @@ async function initDb() {
         if (v.acc && typeof v.acc === 'object') Object.keys(v.acc).forEach(k => { if (Array.isArray(v.acc[k])) accMap.set(k, v.acc[k]); });
       } else if (row.k === 'friends' && v && typeof v === 'object') {
         Object.keys(v).forEach(k => { if (Array.isArray(v[k])) frMap.set(k, v[k]); });
+      } else if (row.k === 'auth' && v && typeof v === 'object') {
+        Object.keys(v).forEach(k => { if (v[k] && typeof v[k] === 'object') authMap.set(k.toUpperCase(), v[k]); });
       } else if (row.k === 'saves' && v && typeof v === 'object') {
         Object.keys(v).forEach(k => {
           const sv = v[k];
@@ -101,7 +144,8 @@ async function initDb() {
       dbSaveKey('banned_pids', () => Array.from(bannedPids));
       console.log(`Scrubbed banned accounts; bannedPids=${bannedPids.size}`);
     }
-    console.log(`Neon/Postgres loaded: ${lbMap.size} leaderboard, ${profMap.size} profiles, ${reqMap.size} pending reqs, ${saveMap.size} saves`);
+    ensureSeedAccounts();
+    console.log(`Neon/Postgres loaded: ${lbMap.size} leaderboard, ${profMap.size} profiles, ${reqMap.size} pending reqs, ${saveMap.size} saves, ${authMap.size} accounts`);
   } catch (err) {
     console.error('DB init error:', err.message);
   }
@@ -140,6 +184,13 @@ try {
     if (obj && typeof obj === 'object') Object.keys(obj).forEach(k => { if (obj[k] && typeof obj[k] === 'object') saveMap.set(k, obj[k]); });
   }
 } catch (e) {}
+try {
+  if (!dbPool && fs.existsSync(AUTH_FILE)) {
+    const obj = JSON.parse(fs.readFileSync(AUTH_FILE, 'utf8'));
+    if (obj && typeof obj === 'object') Object.keys(obj).forEach(k => { if (obj[k] && typeof obj[k] === 'object') authMap.set(k.toUpperCase(), obj[k]); });
+  }
+} catch (e) {}
+if (!dbPool) ensureSeedAccounts();
 initDb();
 
 function saveLb() {
@@ -634,6 +685,62 @@ wss.on('connection', (ws) => {
       if (client.pid || (client.hi.n && client.hi.n !== 'PLAYER')) send(ws, { t: 'fr_list', list: getFrFor(client.pid, client.hi.n) });
       return;
     }
+    if (t === 'auth_check') {
+      const nu = String(d.n || '').trim().toUpperCase().slice(0, 16);
+      const hasAcc = !!(nu && authMap.has(nu));
+      const hasLeg = !hasAcc && legacyExists(nu) !== null;
+      send(ws, { t: 'auth_status', n: nu, exists: hasAcc, legacy: hasLeg });
+      return;
+    }
+    if (t === 'auth_signup') {
+      const nu = String(d.n || '').trim().toUpperCase().slice(0, 16);
+      const pw = String(d.pw || '');
+      if (!nu || nu.length < 2 || nu === 'PLAYER') { send(ws, { t: 'auth_err', mode: 'signup', msg: 'USERNAME MUST BE 2-16 CHARACTERS' }); return; }
+      if (badName(nu)) { send(ws, { t: 'auth_err', mode: 'signup', msg: 'USERNAME NOT ALLOWED' }); return; }
+      if (pw.length < 4) { send(ws, { t: 'auth_err', mode: 'signup', msg: 'PASSWORD MUST BE AT LEAST 4 CHARACTERS' }); return; }
+      if (authMap.has(nu)) { send(ws, { t: 'auth_err', mode: 'signup', msg: 'USERNAME TAKEN — LOG IN INSTEAD' }); return; }
+      const legPid = legacyExists(nu);
+      const pid = String((legPid || d.id || ('p' + crypto.randomBytes(5).toString('hex')))).replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 32);
+      const { salt, hash } = hashPw(pw);
+      authMap.set(nu, { name: nu, salt, hash, pid, ts: Date.now() });
+      saveAuth();
+      client.pid = pid;
+      client.hi.n = nu;
+      send(ws, { t: 'auth_ok', mode: 'signup', n: nu, pid });
+      flushPendingFor(client);
+      return;
+    }
+    if (t === 'auth_login') {
+      const nu = String(d.n || '').trim().toUpperCase().slice(0, 16);
+      const pw = String(d.pw || '');
+      if (!nu || nu.length < 2) { send(ws, { t: 'auth_err', mode: 'login', msg: 'ENTER A USERNAME' }); return; }
+      if (badName(nu)) { send(ws, { t: 'auth_err', mode: 'login', msg: 'USERNAME NOT ALLOWED' }); return; }
+      if (pw.length < 4) { send(ws, { t: 'auth_err', mode: 'login', msg: 'ENTER YOUR PASSWORD (MIN 4 CHARS)' }); return; }
+      const rec = authMap.get(nu);
+      if (rec) {
+        if (!verifyPw(pw, rec)) { send(ws, { t: 'auth_err', mode: 'login', msg: 'WRONG PASSWORD' }); return; }
+        client.pid = rec.pid;
+        client.hi.n = nu;
+        send(ws, { t: 'auth_ok', mode: 'login', n: nu, pid: rec.pid });
+        flushPendingFor(client);
+        return;
+      }
+      const legPid = legacyExists(nu);
+      if (legPid !== null) {
+        // Legacy saved account without a password yet — lock it with this password now
+        const pid = String(legPid || d.id || ('p' + crypto.randomBytes(5).toString('hex'))).replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 32);
+        const { salt, hash } = hashPw(pw);
+        authMap.set(nu, { name: nu, salt, hash, pid, ts: Date.now() });
+        saveAuth();
+        client.pid = pid;
+        client.hi.n = nu;
+        send(ws, { t: 'auth_ok', mode: 'login', n: nu, pid, claimed: 1 });
+        flushPendingFor(client);
+        return;
+      }
+      send(ws, { t: 'auth_err', mode: 'login', msg: 'ACCOUNT NOT FOUND — SIGN UP' });
+      return;
+    }
     if (t === 'save_set') {
       const pid = String(d.id || client.pid || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 32);
       const nu = String(d.n || client.hi.n || '').trim().toUpperCase().slice(0, 16);
@@ -808,6 +915,10 @@ wss.on('connection', (ws) => {
     }
     if (t === 'in' && r.vm) {
       r.vm.guestInput(client.id, d.o);
+      return;
+    }
+    if (t === 'swap' && r.vm && typeof r.vm.swap === 'function') {
+      r.vm.swap(client.id, d.wi);
       return;
     }
     if (t === 'hit' && r.vm && typeof r.vm.guestHit === 'function') {

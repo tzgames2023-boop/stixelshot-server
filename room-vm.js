@@ -366,6 +366,26 @@ function createRoomVM(onSendToGuest, onMatchEnd) {
         }
       }
     }
+    function srvGuestSwap(id, newWi) {
+      if (!NET.on) return;
+      var nw = newWi | 0;
+      if (nw < 0 || nw >= WEAPONS.length) return;
+      for (var i = 0; i < NET.G.length; i++) {
+        if (NET.G[i]._srvId === id) {
+          NET.G[i].wi = nw;
+          if (NET.G[i].inp && typeof NET.G[i].inp === 'object') NET.G[i].inp.gk = nw;
+          hgun[i] = nw;
+          if (i === 0 && typeof P !== 'undefined' && P) {
+            wi = nw; P.gk = nw; secOn = isSec(nw) ? 1 : 0; reloading = 0; P.burst = 0; P.cd = .12;
+          } else {
+            [P].concat(allies, foes).forEach(function(e) {
+              if (e && e.id === i) { e.gk = nw; e.secOn = isSec(nw) ? 1 : 0; e.rel = 0; e.burst = 0; e.cd = .12; }
+            });
+          }
+          break;
+        }
+      }
+    }
     function srvGuestLeft(id) {
       if (!NET.on) return;
       for (var i = 0; i < NET.G.length; i++) {
@@ -406,6 +426,7 @@ function createRoomVM(onSendToGuest, onMatchEnd) {
     };
     window.srvStartMatch = srvStartMatch;
     window.srvGuestInput = srvGuestInput;
+    window.srvGuestSwap = srvGuestSwap;
     window.srvGuestHit = srvGuestHit;
     window.srvGuestLeft = srvGuestLeft;
     window.netCleanup = netCleanup;
@@ -420,6 +441,7 @@ function createRoomVM(onSendToGuest, onMatchEnd) {
   return {
     startMatch: (cfg, players) => ctx.srvStartMatch(cfg, players),
     guestInput: (id, o) => ctx.srvGuestInput(id, o),
+    swap: (id, newWi) => ctx.srvGuestSwap(id, newWi),
     guestHit: (id, d) => ctx.srvGuestHit(id, d),
     guestLeft: (id) => ctx.srvGuestLeft(id),
     destroy: () => {
