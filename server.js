@@ -925,6 +925,23 @@ wss.on('connection', (ws) => {
       r.vm.guestHit(client.id, d);
       return;
     }
+    if (t === 'fxshot' && r.playing) {
+      const msg = {
+        t: 'fxshot',
+        x: Math.round(+d.x || 0),
+        y: Math.round(+d.y || 0),
+        vx: Math.round(+d.vx || 0),
+        vy: Math.round(+d.vy || 0),
+        gk: (d.gk | 0),
+        life: Math.max(0.05, Math.min(3, +d.life || 1)),
+        tm: d.tm ? 1 : 0,
+        waf: d.waf ? 1 : 0,
+      };
+      for (const p of r.players) {
+        if (p.id !== client.id && p.ws && p.ws.readyState === 1) send(p.ws, msg);
+      }
+      return;
+    }
   });
 
   ws.on('close', () => leaveRoom(client));

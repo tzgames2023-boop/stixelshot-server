@@ -3086,7 +3086,7 @@ function sbFxDraw(){
  }
 }
 function shotOnce(w){if(P.ghT>0||P.vcT>0)return;var st=attStats(wi);if(w.vac){vacPull(P,.05);ammo[wi]=gunMag(wi);return}if(w.melee){slash(P,P.ang,Object.assign({},w,{dmg:w.dmg*st.dmg,life:w.life*st.life,sp:w.sp*st.sp}));sfx(wi);return}ammo[wi]--;ui();for(var i=0;i<w.pel;i++){shoot(P,P.ang+(Math.random()-.5)*(w.spr*st.spr),(w.sp*st.sp)*(1-Math.random()*.1),w.dmg*st.dmg,w.life*st.life,w.pierce,i?0:(w.kick*st.kick))}sfx(wi)}
-function fire(){if(mgWait)return;if(CHAL.on&&CHAL.cur&&CHAL.cur.noGun)return;if(countT>0||reloading>0||P.ghT>0||P.vcT>0)return;if(ammo[wi]<=0){sfx('dry');P.cd=.35;return}var w=WEAPONS[wi],st=attStats(wi);shotOnce(w);if(w.burst){P.burst=w.burst-1;P.bt=.065}P.cd=(w.cd*st.cd)*upR(P,'uf')}
+function fire(){if(mgWait)return;if(CHAL.on&&CHAL.cur&&CHAL.cur.noGun)return;if(freeze||countT>0||(P&&P.dh)||(NET.on&&(NET.rt>0||(cdText&&cdText!=='GO!')))||reloading>0||P.ghT>0||P.vcT>0)return;if(ammo[wi]<=0){sfx('dry');P.cd=.35;return}var w=WEAPONS[wi],st=attStats(wi);shotOnce(w);if(w.burst){P.burst=w.burst-1;P.bt=.065}P.cd=(w.cd*st.cd)*upR(P,'uf')}
 var BC=['#ff004d','#ff004d','#7e2553','#ff77a8'];var bloodOn=true,shakeOn=true,ammoOver=true,dmgNum=true,DMGN=[],ammoPer={},aimAssistOn=true,gpDotOn=true,gpDotDist=150;
 function dmgPop(e,v){if(!dmgNum||!e||!(v>=.5))return;var n=Math.max(1,Math.round(v));DMGN.push({x:e.x+(Math.random()-.5)*14,y:e.y-50,vy:-65,v:n,l:.65,c:n>=40?'#ffec27':(e===P?'#ff004d':'#fff1e8')});if(DMGN.length>40)DMGN.shift()}
 function dmgTick(dt){for(var i=DMGN.length-1;i>=0;i--){var q=DMGN[i];q.y+=q.vy*dt;q.vy+=90*dt;q.l-=dt;if(q.l<=0)DMGN.splice(i,1)}}

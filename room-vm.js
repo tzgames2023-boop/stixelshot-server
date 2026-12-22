@@ -175,7 +175,7 @@ function createRoomVM(onSendToGuest, onMatchEnd) {
       if (!g0 || g0.left) { P.id = 0; P.cpu = 1; hum[0] = 0; return; }
       P.cpu = 0; hum[0] = 1;
       var o = g0.inp || {};
-      if (o.gk >= 0 && o.gk < WEAPONS.length && o.gk !== P.gk) { P.gk = o.gk; wi = o.gk; reloading = 0; P.burst = 0; }
+      if (typeof o.gk === 'number' && o.gk >= 0 && o.gk < WEAPONS.length && o.gk !== P.gk) { P.gk = o.gk; wi = o.gk; reloading = 0; P.burst = 0; }
       keys.a = o.mv < 0; keys.d = o.mv > 0;
       keys.w = !!o.jump;
       keys.up = o.av < 0; keys.down = o.av > 0;
@@ -214,7 +214,7 @@ function createRoomVM(onSendToGuest, onMatchEnd) {
       if (NET.on && c && c.net && NET.G[c.id]) srvApplyPos(c, NET.G[c.id].inp);
     };
     function srvGuestHit(id, d) {
-      if (!NET.on || !run || !d) return;
+      if (!NET.on || !run || !d || freeze || countT > 0 || roundT > 0) return;
       var shooter = null;
       for (var i = 0; i < NET.G.length; i++) {
         if (NET.G[i]._srvId === id && !NET.G[i].left) {
@@ -222,7 +222,7 @@ function createRoomVM(onSendToGuest, onMatchEnd) {
           break;
         }
       }
-      if (!shooter || shooter.dead || shooter.hp <= 0) return;
+      if (!shooter || shooter.dead || shooter.hp <= 0 || shooter.dh) return;
       var tid = d.tid | 0;
       var target = [P].concat(allies, foes).find(function(x) { return x && x.nid === tid; });
       if (!target || target === shooter || target.dead || target.hp <= 0 || target.gone || target.dh) return;
