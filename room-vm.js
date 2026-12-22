@@ -308,7 +308,7 @@ function createRoomVM(onSendToGuest, onMatchEnd) {
       for (var ak = 0; ak < abOwn.length; ak++) abOwn[ak] = 1;
       for (var wk = 0; wk < owned.length; wk++) owned[wk] = 1;
       for (var i = 0; i < 8; i++) { hum[i] = i < nh ? 1 : 0; hgun[i] = i < nh ? G[i].wi : -1; dfs[i] = cfg.dif !== undefined ? cfg.dif : 2; if (i < nh && Array.isArray(players[i].lo)) LO[i] = players[i].lo.slice(); }
-      wi = G[0].wi; skinSel = G[0].sk; bskSel = G[0].bs; gunAttEq = (G[0].gg && G[0].gg.a) ? G[0].gg.a : {};
+      wi = G[0].wi; priWi = G[0].wi; skinSel = G[0].sk; bskSel = G[0].bs; gunAttEq = (G[0].gg && G[0].gg.a) ? G[0].gg.a : {};
       if (bgOn) {
         var isTdm = bgMode === 'tdm';
         for (var i = 0; i < 8; i++) tms[i] = isTdm ? (i % 2) : i;
@@ -317,7 +317,14 @@ function createRoomVM(onSendToGuest, onMatchEnd) {
         for (var i = 0; i < 8; i++) tms[i] = i < nh ? 0 : 1;
         revDuel = true; duelFF = false; duelStyle = 'rounds'; duelFT = 5; duelTL = 45; duelDrops = true; duelHaz = true; duelMut = false; mapRand = true; cpuGuns = [];
       } else if (endl) { for (var i = 0; i < 8; i++) tms[i] = i; }
-      else { var f = cfg.fmt | 0; if (f === 2 && nc === 0) f = 0; for (var i = 0; i < 8; i++) tms[i] = f === 0 ? i : f === 1 ? i % 2 : (i < nh ? 0 : 1); }
+      else {
+        var f = cfg.fmt | 0; if (f === 2 && nc === 0) f = 0;
+        if (Array.isArray(cfg.tms) && cfg.tms.length >= 2) {
+          for (var i = 0; i < 8; i++) tms[i] = Math.max(0, Math.min(7, (cfg.tms[i] | 0)));
+        } else {
+          for (var i = 0; i < 8; i++) tms[i] = f === 0 ? i : f === 1 ? i % 2 : (i < nh ? 0 : 1);
+        }
+      }
       if (!isDwv) {
         revDuel = !!cfg.rv; duelStyle = cfg.sty ? 'stocks' : 'rounds';
         if (cfg.ft !== undefined) duelFT = Math.max(1, Math.min(25, cfg.ft | 0));
