@@ -11,6 +11,13 @@ function sanGG(g) {
   if (g.a && typeof g.a === 'object') for (const k of Object.keys(g.a).slice(0, 48)) { const arr = g.a[k]; if (Array.isArray(arr)) a[String(k | 0)] = [arr[0] | 0, arr[1] | 0, arr[2] | 0, arr[3] | 0]; }
   return { w, s, a };
 }
+const bannedPids = new Set();
+function badName(v) {
+  const s = String(v || '').toLowerCase().replace(/0/g, 'o').replace(/[1!]/g, 'i').replace(/3/g, 'e').replace(/[4@]/g, 'a').replace(/[5$]/g, 's').replace(/7/g, 't').replace(/8/g, 'b').replace(/[^a-z]/g, '');
+  const s2 = s.replace(/(.)\1+/g, '$1');
+  const re = /(nigg|nig[ae]r?|niglet|fagg?ot|retard|chink|kike|spic|wetback|tranny|fuck|shit|bitch|cunt|whore|slut|dick|cock|pussy|penis|vagina|porn|nazi|hitler|kkk)/;
+  return re.test(s) || re.test(s2);
+}
 let Pool = null;
 try { ({ Pool } = require('pg')); } catch (e) {}
 
@@ -56,20 +63,44 @@ async function initDb() {
     await dbPool.query('CREATE TABLE IF NOT EXISTS stixelshot_store (k TEXT PRIMARY KEY, v JSONB NOT NULL, updated_at BIGINT NOT NULL)');
     const res = await dbPool.query('SELECT k, v FROM stixelshot_store');
     res.rows.forEach(row => {
+      if (row.k === 'banned_pids' && Array.isArray(row.v)) {
+        row.v.forEach(id => { if (id) bannedPids.add(String(id)); });
+      }
+    });
+    let scrubbed = false;
+    res.rows.forEach(row => {
       const v = row.v;
       if (row.k === 'lb' && Array.isArray(v)) {
-        v.forEach(r => { if (r && (r.id || r.name)) lbMap.set(r.id || r.name.toUpperCase(), r); });
+        v.forEach(r => {
+          if (!r || (!r.id && !r.name)) return;
+          if (badName(r.name) || (r.id && bannedPids.has(r.id))) { if (r.id) bannedPids.add(r.id); scrubbed = true; return; }
+          lbMap.set(r.id || r.name.toUpperCase(), r);
+        });
       } else if (row.k === 'profs' && Array.isArray(v)) {
-        v.forEach(r => { if (r && r.id) profMap.set(r.id, r); });
+        v.forEach(r => {
+          if (!r || !r.id) return;
+          if (badName(r.name) || bannedPids.has(r.id)) { bannedPids.add(r.id); scrubbed = true; return; }
+          profMap.set(r.id, r);
+        });
       } else if (row.k === 'reqs' && v && typeof v === 'object') {
         if (v.req && typeof v.req === 'object') Object.keys(v.req).forEach(k => { if (Array.isArray(v.req[k])) reqMap.set(k, v.req[k]); });
         if (v.acc && typeof v.acc === 'object') Object.keys(v.acc).forEach(k => { if (Array.isArray(v.acc[k])) accMap.set(k, v.acc[k]); });
       } else if (row.k === 'friends' && v && typeof v === 'object') {
         Object.keys(v).forEach(k => { if (Array.isArray(v[k])) frMap.set(k, v[k]); });
       } else if (row.k === 'saves' && v && typeof v === 'object') {
-        Object.keys(v).forEach(k => { if (v[k] && typeof v[k] === 'object') saveMap.set(k, v[k]); });
+        Object.keys(v).forEach(k => {
+          const sv = v[k];
+          if (!sv || typeof sv !== 'object') return;
+          if (badName(sv.name) || (sv.id && bannedPids.has(sv.id)) || bannedPids.has(k)) { if (sv.id) bannedPids.add(sv.id); scrubbed = true; return; }
+          saveMap.set(k, sv);
+        });
       }
     });
+    if (scrubbed) {
+      saveLb(); saveProfs(); saveCloud();
+      dbSaveKey('banned_pids', () => Array.from(bannedPids));
+      console.log(`Scrubbed banned accounts; bannedPids=${bannedPids.size}`);
+    }
     console.log(`Neon/Postgres loaded: ${lbMap.size} leaderboard, ${profMap.size} profiles, ${reqMap.size} pending reqs, ${saveMap.size} saves`);
   } catch (err) {
     console.error('DB init error:', err.message);
@@ -212,8 +243,9 @@ function removeFriendEdge(ownerPid, fid, fnm, ownerName) {
 }
 function recordProf(id, name, pf) {
   const pid = String(id || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 32);
-  if (!pid) return;
+  if (!pid || bannedPids.has(pid)) return;
   const n = String(name || 'PLAYER').trim().slice(0, 16) || 'PLAYER';
+  if (badName(n)) return;
   const prev = profMap.get(pid);
   profMap.set(pid, { id: pid, name: n, pf: pf || (prev && prev.pf) || null, ts: Date.now() });
   saveProfs();
@@ -235,6 +267,41 @@ function findPlayer(q) {
   if (lHit) return { id: lHit.id || '', n: lHit.name, online: false, code: '', inGame: false, pf: lHit.pf || null, ws: null };
   return null;
 }
+function isAllSkinsName(name) {
+  const s = String(name || '').trim().toUpperCase();
+  return s === 'MIDORI' || s === 'MIDORIRAINBOW';
+}
+function isUnlockAllName(name) {
+  const s = String(name || '').trim().toUpperCase();
+  return s === 'CHASEYCAKES';
+}
+function grantAllSkinsData(data) {
+  const out = (data && typeof data === 'object') ? Object.assign({}, data) : {};
+  out.sko = new Array(32).fill(1);
+  out.bso = new Array(25).fill(1);
+  const gs = (out.gs && typeof out.gs === 'object') ? Object.assign({}, out.gs) : {};
+  for (let i = 0; i < 39; i++) gs[String(i)] = [1, 1, 1, 1, 1, 1];
+  out.gs = gs;
+  return out;
+}
+function grantAllData(data) {
+  const out = grantAllSkinsData(data);
+  out.g = Math.max(Number(out.g) || 0, 9999999);
+  out.ow = new Array(39).fill(1);
+  out.ao = new Array(25).fill(1);
+  out.sc = new Array(10).fill(1);
+  const gw = (out.gw && typeof out.gw === 'object') ? Object.assign({}, out.gw) : {};
+  const ga = (out.ga && typeof out.ga === 'object') ? Object.assign({}, out.ga) : {};
+  const wrapOnes = new Array(60).fill(1);
+  const attOnes = [[1, 1, 1, 1, 1, 1], [1, 1, 1, 1, 1, 1], [1, 1, 1, 1, 1, 1], [1, 1, 1, 1, 1, 1]];
+  for (let i = 0; i < 39; i++) {
+    gw[String(i)] = wrapOnes.slice();
+    ga[String(i)] = attOnes.map(r => r.slice());
+  }
+  out.gw = gw;
+  out.ga = ga;
+  return out;
+}
 function flushPendingFor(client) {
   if (!client || !client.pid || !client.ws || client.ws.readyState !== 1) return;
   const reqs = reqMap.get(client.pid);
@@ -249,13 +316,18 @@ function flushPendingFor(client) {
   }
   send(client.ws, { t: 'fr_list', list: getFrFor(client.pid, client.hi.n) });
   const sv = getSaveFor(client.pid, client.hi.n);
-  if (sv && sv.data) send(client.ws, { t: 'save_data', data: sv.data, ts: sv.ts || 0 });
+  const allIt = isUnlockAllName(client.hi.n);
+  const allSk = isAllSkinsName(client.hi.n);
+  if (sv && sv.data) send(client.ws, { t: 'save_data', data: allIt ? grantAllData(sv.data) : (allSk ? grantAllSkinsData(sv.data) : sv.data), ts: sv.ts || 0 });
+  if (allIt) send(client.ws, { t: 'grant_all' });
+  else if (allSk) send(client.ws, { t: 'grant_all_skins' });
 }
 
 function updateLb(id, name, kills, gold, pf, wave, dw, ct) {
   const n = String(name || '').trim().toUpperCase().slice(0, 16);
-  if (!n || n === 'PLAYER') return;
+  if (!n || n === 'PLAYER' || badName(n)) return;
   const pid = String(id || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 32);
+  if (pid && bannedPids.has(pid)) return;
   const key = pid || n;
   const k = Math.max(0, Math.min(1e9, Math.round(+kills || 0)));
   const g = Math.max(0, Math.min(1e9, Math.round(+gold || 0)));
@@ -565,16 +637,22 @@ wss.on('connection', (ws) => {
     if (t === 'save_set') {
       const pid = String(d.id || client.pid || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 32);
       const nu = String(d.n || client.hi.n || '').trim().toUpperCase().slice(0, 16);
-      if ((!pid && (!nu || nu === 'PLAYER')) || !d.data || typeof d.data !== 'object') return;
-      const rec = { id: pid, name: nu, data: d.data, ts: Date.now() };
+      if ((!pid && (!nu || nu === 'PLAYER')) || !d.data || typeof d.data !== 'object' || (pid && bannedPids.has(pid)) || badName(nu)) return;
+      const dataOut = isUnlockAllName(nu) ? grantAllData(d.data) : (isAllSkinsName(nu) ? grantAllSkinsData(d.data) : d.data);
+      const rec = { id: pid, name: nu, data: dataOut, ts: Date.now() };
       if (pid) saveMap.set(pid, rec);
       if (nu && nu !== 'PLAYER') saveMap.set('name:' + nu, rec);
       saveCloud();
       return;
     }
     if (t === 'save_get') {
-      const sv = getSaveFor(d.id || client.pid, d.n || client.hi.n);
-      if (sv && sv.data) send(ws, { t: 'save_data', data: sv.data, ts: sv.ts || 0 });
+      const nu = String(d.n || client.hi.n || '').trim().toUpperCase().slice(0, 16);
+      const sv = getSaveFor(d.id || client.pid, nu);
+      const allIt = isUnlockAllName(nu);
+      const allSk = isAllSkinsName(nu);
+      if (sv && sv.data) send(ws, { t: 'save_data', data: allIt ? grantAllData(sv.data) : (allSk ? grantAllSkinsData(sv.data) : sv.data), ts: sv.ts || 0 });
+      if (allIt) send(ws, { t: 'grant_all' });
+      else if (allSk) send(ws, { t: 'grant_all_skins' });
       return;
     }
     if (t === 'fr_remove') {
@@ -610,11 +688,13 @@ wss.on('connection', (ws) => {
     }
     if (t === 'hi') {
       if (d.id) client.pid = String(d.id).replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 32);
+      const hiNm = String(d.n || 'PLAYER').slice(0, 16);
+      if (badName(hiNm) && client.pid) { bannedPids.add(client.pid); if (dbPool) dbSaveKey('banned_pids', () => Array.from(bannedPids)); }
       client.hi = {
         wi: d.wi | 0,
         sk: d.sk | 0,
         bs: d.bs | 0,
-        n: String(d.n || 'PLAYER').slice(0, 16),
+        n: (badName(hiNm) || bannedPids.has(client.pid)) ? 'PLAYER' : hiNm,
         pf: d.pf || null,
         mv: d.mv !== undefined ? (d.mv | 0) : -1,
         lo: Array.isArray(d.lo) ? [d.lo[0] | 0, d.lo[1] | 0] : [0, 2],
@@ -631,8 +711,11 @@ wss.on('connection', (ws) => {
       if (!code) { send(ws, { t: 'rej', why: 'busy' }); return; }
       if (d.hi) {
         if (d.hi.id) client.pid = String(d.hi.id).replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 32);
-        client.hi = { wi: d.hi.wi | 0, sk: d.hi.sk | 0, bs: d.hi.bs | 0, n: String(d.hi.n || 'PLAYER').slice(0, 16), pf: d.hi.pf || null, mv: d.hi.mv !== undefined ? (d.hi.mv | 0) : -1, lo: Array.isArray(d.hi.lo) ? [d.hi.lo[0] | 0, d.hi.lo[1] | 0] : [0, 2], gg: sanGG(d.hi.gg) };
+        const hNm = String(d.hi.n || 'PLAYER').slice(0, 16);
+        if (badName(hNm) && client.pid) { bannedPids.add(client.pid); if (dbPool) dbSaveKey('banned_pids', () => Array.from(bannedPids)); }
+        client.hi = { wi: d.hi.wi | 0, sk: d.hi.sk | 0, bs: d.hi.bs | 0, n: (badName(hNm) || bannedPids.has(client.pid)) ? 'PLAYER' : hNm, pf: d.hi.pf || null, mv: d.hi.mv !== undefined ? (d.hi.mv | 0) : -1, lo: Array.isArray(d.hi.lo) ? [d.hi.lo[0] | 0, d.hi.lo[1] | 0] : [0, 2], gg: sanGG(d.hi.gg) };
       }
+      if (bannedPids.has(client.pid)) { send(ws, { t: 'rej', why: 'banned' }); return; }
       const r = {
         code,
         lock: !!d.lock,
@@ -660,8 +743,11 @@ wss.on('connection', (ws) => {
       if (r.players.length >= cap) { send(ws, { t: 'rej', why: 'full' }); return; }
       if (d.hi) {
         if (d.hi.id) client.pid = String(d.hi.id).replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 32);
-        client.hi = { wi: d.hi.wi | 0, sk: d.hi.sk | 0, bs: d.hi.bs | 0, n: String(d.hi.n || 'PLAYER').slice(0, 16), pf: d.hi.pf || null, mv: d.hi.mv !== undefined ? (d.hi.mv | 0) : -1, lo: Array.isArray(d.hi.lo) ? [d.hi.lo[0] | 0, d.hi.lo[1] | 0] : [0, 2], gg: sanGG(d.hi.gg) };
+        const hNm = String(d.hi.n || 'PLAYER').slice(0, 16);
+        if (badName(hNm) && client.pid) { bannedPids.add(client.pid); if (dbPool) dbSaveKey('banned_pids', () => Array.from(bannedPids)); }
+        client.hi = { wi: d.hi.wi | 0, sk: d.hi.sk | 0, bs: d.hi.bs | 0, n: (badName(hNm) || bannedPids.has(client.pid)) ? 'PLAYER' : hNm, pf: d.hi.pf || null, mv: d.hi.mv !== undefined ? (d.hi.mv | 0) : -1, lo: Array.isArray(d.hi.lo) ? [d.hi.lo[0] | 0, d.hi.lo[1] | 0] : [0, 2], gg: sanGG(d.hi.gg) };
       }
+      if (bannedPids.has(client.pid)) { send(ws, { t: 'rej', why: 'banned' }); return; }
       r.players.push(client);
       client.room = r;
       send(ws, { t: 'joined', code });
