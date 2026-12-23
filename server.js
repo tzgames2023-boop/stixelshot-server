@@ -503,6 +503,7 @@ function leaveRoom(client) {
     if (r.players.length === 0) {
       r.vm.destroy();
       r.vm = null;
+      r.playing = false;
       rooms.delete(r.code);
     }
     return;
@@ -891,12 +892,14 @@ wss.on('connection', (ws) => {
     if (t === 'start' && isLeader && !r.vm) {
       const cfg = Object.assign({}, r.cfg, d.cfg || {});
       r.cfg = cfg;
+      r.playing = true;
       r.vm = createRoomVM(
         (targetId, msg) => {
           const p = r.players.find(x => x.id === targetId);
           if (p) send(p.ws, msg);
         },
         () => {
+          r.playing = false;
           if (r.vm) { r.vm.destroy(); r.vm = null; }
           if (r.players.length > 0) broadcastLobby(r);
           else rooms.delete(r.code);
@@ -936,6 +939,7 @@ wss.on('connection', (ws) => {
         life: Math.max(0.05, Math.min(3, +d.life || 1)),
         tm: d.tm ? 1 : 0,
         waf: d.waf ? 1 : 0,
+        kun: d.kun ? 1 : 0,
       };
       for (const p of r.players) {
         if (p.id !== client.id && p.ws && p.ws.readyState === 1) send(p.ws, msg);
