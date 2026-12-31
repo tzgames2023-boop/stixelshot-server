@@ -1012,6 +1012,31 @@ wss.on('connection', (ws) => {
       return;
     }
 
+    // ---- In-match chat & Friends Direct Messages ----
+    if (t === 'fr_dm') {
+      const toKey = String(d.to || '').trim().toUpperCase();
+      const txt = String(d.txt || '').trim().slice(0, 200);
+      if (!toKey || !txt) return;
+      const from = (client.hi && client.hi.n) || String(d.from || 'PLAYER').slice(0, 20);
+      for (const other of wss.clients) {
+        if (other !== ws && other.readyState === 1 && other._client && other._client.hi && String(other._client.hi.n || '').trim().toUpperCase() === toKey) {
+          send(other, { t: 'fr_dm', from, txt });
+        }
+      }
+      return;
+    }
+    if (t === 'mchat') {
+      const txt = String(d.txt || '').trim().slice(0, 120);
+      if (!txt || !client.room) return;
+      const from = (client.hi && client.hi.n) || String(d.from || 'PLAYER').slice(0, 20);
+      for (const p of client.room.players) {
+        if (p.id !== client.id && p.ws && p.ws.readyState === 1) {
+          send(p.ws, { t: 'mchat', from, txt });
+        }
+      }
+      return;
+    }
+
     const r = client.room;
     if (!r) return;
     const isLeader = r.players[0] && r.players[0].id === client.id;
