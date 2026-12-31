@@ -227,7 +227,8 @@ function createRoomVM(onSendToGuest, onMatchEnd) {
       if (!shooter || shooter.dead || shooter.hp <= 0 || shooter.dh) return;
       var tid = d.tid | 0;
       var target = [P].concat(allies, foes).find(function(x) { return x && x.nid === tid; });
-      if (!target || target === shooter || target.dead || target.hp <= 0 || target.gone || target.dh) return;
+      if (!target || target === shooter || target.gone || target.fin || target.dh) return;
+      if (!target.dead && target.hp <= 0) return;
       if (gmode === 'duel' && sameTm(target, shooter)) return;
       if (target.dsh > 0 || target.abI > 0) return;
       var now = performance.now();
@@ -244,6 +245,11 @@ function createRoomVM(onSendToGuest, onMatchEnd) {
       }
       var dmg = Math.max(0, Math.min(maxDmg, +d.d || 0));
       if (dmg <= 0) return;
+      if (target.dead) {
+        target.dT = (target.dT || 0) + dmg / (typeof RV_HITD !== 'undefined' ? RV_HITD : 2);
+        splat(target, 6, d.vx || 0);
+        return;
+      }
       var dealt = armHit(target, dmg * GUN_DMG * upA(target));
       target.hp = Math.max(0, target.hp - dealt);
       target.nh = 0;

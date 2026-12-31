@@ -8891,14 +8891,16 @@ function netLoop(n){
   if(b.gr&&b.vy>0){for(var pi=0;pi<plats.length;pi++){var pl=plats[pi];if(b.x>platLo(pl)&&b.x<platHi(pl)&&py<=pl.y&&b.y>=pl.y){if(b.rk||b.pk||b.rz||b.gl)(b.pk?pkFx:b.rz?rzFx:b.gl?glFx:rpgFx)(b.x,b.y);b.life=0;break}}}
   if(b.life<=0)return;
   var tg=foes.concat(allies);
-  for(var ti=0;ti<tg.length;ti++){var e=tg[ti];var esc=e.sc||1,mw=(b.sl&&!b.ws)?26:10,mh=(b.sl&&!b.ws)?58:42,mb=(b.sl&&!b.ws)?16:0;if(!e||e===P||e.dead||e.hp<=0||e.gone||e.dh||b.hit.indexOf(e)>=0||(e.dsh>0||e.abI>0)||(gmode==='duel'&&sameTm(e,P)))continue;
-   if(Math.abs(b.x-e.x)<mw*CSC*esc+HPAD&&b.y>e.y-mh*CSC*esc-HPAD&&b.y<e.y+mb*CSC+HPAD*.5){
-    var isHead=(typeof b.ab==='number')?false:(!b.sl&&b.y<e.y-31*CSC*esc);
-    var hd=(P.dbT>0?2:1)*upM(P,'ud',1)*(b.fd?b.fd:b.sn?(gmode==='duel'?(e.mx||100)/10:10):b.b3&&gmode==='duel'?(e.mx||100)/3:b.snp&&gmode==='duel'?(e.mx||100):.5*(gmode==='duel'?b.dmg*.5:(b.snp&&gmode==='endless'?600:b.dmg)));
+  for(var ti=0;ti<tg.length;ti++){var e=tg[ti];if(!e||e===P||e.gone||e.fin||e.dh||b.hit.indexOf(e)>=0||(e.dsh>0||e.abI>0)||(gmode==='duel'&&sameTm(e,P)))continue;if(!e.dead&&e.hp<=0)continue;
+   var _cp=e.dead?corpsePos(e):e,esc=e.sc||1,mw=e.dead?16:((b.sl&&!b.ws)?26:10),mh=e.dead?16:((b.sl&&!b.ws)?58:42),mb=(b.sl&&!b.ws)?16:0;
+   if(Math.abs(b.x-_cp.x)<mw*CSC*esc+HPAD&&b.y>_cp.y-mh*CSC*esc-HPAD&&b.y<_cp.y+mb*CSC+HPAD*.5){
+    var isHead=(typeof b.ab==='number')?false:(!b.sl&&!e.dead&&b.y<_cp.y-31*CSC*esc);
+    var hd=(P.dbT>0?2:1)*upM(P,'ud',1)*(b.fd?b.fd:b.sn?(gmode==='duel'?(e.mx||100)/10:10):b.b3&&gmode==='duel'&&!e.dead?(e.mx||100)/3:b.snp&&gmode==='duel'&&!e.dead?(e.mx||100):.5*(gmode==='duel'?b.dmg*.5:(b.snp&&gmode==='endless'?600:b.dmg)));
     if(isHead)hd*=1.5;
     var _dm=(gmode==='duel'?1.25:1),_deal=hd*GUN_DMG*_dm*upA(e);
-    b.hit.push(e);splat(e,(b.fm||b.ac||b.sn)?3:10,b.vx);sfx('hit');dmgPop(e,_deal);
-    if(e!==P&&!e.dead&&e.hp>1){e._pDmgT=performance.now();e.hp=Math.max(1,e.hp-_deal);try{eui()}catch(_){}}
+    b.hit.push(e);splat(_cp,(b.fm||b.ac||b.sn)?3:10,b.vx);sfx('hit');
+    if(e.dead){e.dT=(e.dT||0)+hd/RV_HITD*(b.fm?.03:1)}
+    else{dmgPop(e,_deal);if(e!==P&&e.hp>1){e._pDmgT=performance.now();e.hp=Math.max(1,e.hp-_deal);try{eui()}catch(_){}}}
     if(b.rk||b.pk||b.rz||b.gl)(b.pk?pkFx:b.rz?rzFx:b.gl?glFx:rpgFx)(b.x,b.y);
     if(ON.conn&&ON.conn.open&&e._nid!==undefined)try{ON.conn.send({t:'hit',tid:e._nid,d:Math.round(hd*_dm*10)/10,w:wi,h:isHead?1:0,vx:Math.round(b.vx)})}catch(_){}
     if(!b.pierce){b.life=0;break}
@@ -13849,7 +13851,7 @@ function ablAI(u,dt){if(TUT.on||!ablReady()||!ablAlive(u)||u.dsh>0)return;var a=
  else if(A===14&&rdy(14)&&!u.g&&T&&near<150&&dy>10&&Math.random()<.7)ablTry(14,u);
  else if(A===15&&rdy(15)&&hp<.5)ablTry(15,u);
  else if(A===20&&rdy(20)&&hurt&&hp<.5&&Math.random()<.5)ablTry(20,u);
- else if(A===24&&rdy(24)&&!a.rvU&&mates(u).some(function(m){return m&&m.dead&&!m.gone}))ablTry(24,u);
+ else if(A===24&&rdy(24)&&!a.rvU&&revOn()&&mates(u).some(function(m){return m&&m.dead&&!m.gone&&((m.dT||0)>2.5||m.dT>RV_T-12)}))ablTry(24,u);
  else if(A===23&&rdy(23)&&((!a.rc&&u.g&&hp>.8&&!hurt&&Math.random()<.25)||(a.rc&&hurt&&hp<.35&&Math.random()<.6)))ablTry(23,u);
  
  if(!T)return;
