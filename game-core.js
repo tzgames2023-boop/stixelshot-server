@@ -8642,7 +8642,10 @@ function netMsgGuest(d){var t=d.t;
 function r1(v){return Math.round((v||0)*10)/10}
 function netHostGo(){
  coreOn=false;
- if(ON.role!=='host'||NET.on||(mmS!=='online'&&!(dwOn===1&&mmS==='duel')))return;
+ if(ON.role!=='host'){toast('ONLY THE HOST CAN START');return}
+ if(NET.on){return}
+ if(mmS!=='online'&&!(dwOn===1&&mmS==='duel')){return}
+ if(!ON.ws||ON.ws.readyState!==1){toast('CONNECTING TO SERVER - TRY AGAIN');return}
  if(CQ.on)cqPre();
  var G=onOpenG();
  var real=dwOn===1;if(real)onSlots();var C=real?onCfgNow():ON.cfg,endl=false,cap=8,nh=1+G.length,nc=Math.max(0,Math.min(C.cpu|0,cap-nh)),n=nh+nc;if(C.m==='endless'){C.m='duel';C.fmt=1;nc=Math.max(0,4-nh);n=nh+nc;toast('ONLINE ENDLESS -> 2V2 DUEL')}if(n<2){nc=1;n=2}
@@ -13175,7 +13178,7 @@ function dwRoom(B){
  if(H){var bt=[];
   if(!ENDL){var md=dwBtn('MODE: '+(dwTeams?'TEAMS':'FREE FOR ALL'),dwTeams?'on':'');md.onclick=function(){dwTeams=!dwTeams;for(var q=0;q<np;q++)tms[q]=dwTeams?q%2:q;dwRender()};bt.push(md);}
   else if(!coreOn){var dwb=dwBtn('ENDLESS: '+(DWV.on?'DUEL WAVES':'WAVES'),DWV.on?'on':'');dwb.onclick=function(){dwvSet(!DWV.on);mmSnd('mv');dwRender()};bt.push(dwb);}
-  var go=dwBtn('START MATCH','go');go.onclick=function(){if(mmS!=='duel')return;if(!ENDL&&ON.myMv<0){voteOpenOnline(S.length,function(){netHostGo()});return}netHostGo()};bt.push(go);dwRow(B,bt);
+  var go=dwBtn('START MATCH','go');go.onclick=function(){if(mmS!=='duel')return;if(!ENDL&&ON.myMv<0&&!ON._votedOnce){voteOpenOnline(Math.max(2,S.length),function(){ON._votedOnce=1;netHostGo()});return}ON._votedOnce=0;netHostGo()};bt.push(go);dwRow(B,bt);
   dwNote(B,onOpenG().length?'Guests pick their own gun and vote for a map. Most votes wins, ties are random.':'You can start now and friends can still join with the room code. They wait in the lobby until the match ends.')}
  else{var inf=document.createElement('div');inf.className='dstat';inf.textContent=(ENDL?'ENDLESS CO-OP':(C.fmt?'TEAMS':'FREE FOR ALL')+(C.sty?' - STOCKS':'')+' - REVIVES '+(C.rv?'ON':'OFF'))+' - '+MAPS[C.map].n.toUpperCase();B.appendChild(inf);
   dwNote(B,(ON.wait?'Lobby joined - waiting for the game to end. ':'Waiting for the host to start the match. ')+'Use the arrows on your own fighter to pick your gun.')}}
