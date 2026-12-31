@@ -1129,6 +1129,21 @@ wss.on('connection', (ws) => {
         tm: d.tm ? 1 : 0,
         waf: d.waf ? 1 : 0,
         kun: d.kun ? 1 : 0,
+        ws: d.ws ? (d.ws | 0) : 0,
+      };
+      for (const p of r.players) {
+        if (p.id !== client.id && p.ws && p.ws.readyState === 1) send(p.ws, msg);
+      }
+      return;
+    }
+    if (t === 'fxzap' && r.playing) {
+      const msg = {
+        t: 'fxzap',
+        x1: Math.round(+d.x1 || 0),
+        y1: Math.round(+d.y1 || 0),
+        x2: Math.round(+d.x2 || 0),
+        y2: Math.round(+d.y2 || 0),
+        d: Math.max(0.08, Math.min(0.5, +d.d || 0.2)),
       };
       for (const p of r.players) {
         if (p.id !== client.id && p.ws && p.ws.readyState === 1) send(p.ws, msg);
