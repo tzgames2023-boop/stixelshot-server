@@ -209,7 +209,10 @@ function createRoomVM(onSendToGuest, onMatchEnd) {
     }
     var _origHumanTick = humanTick;
     humanTick = function(c, dt) {
-      if (NET.on && c && c.net && NET.G[c.id] && NET.G[c.id].inp) NET.G[c.id].inp.sh = 0;
+      if (NET.on && c && c.net && NET.G[c.id] && NET.G[c.id].inp) {
+        NET.G[c.id].inp.sh = 0;
+        c.burst = 0;
+      }
       _origHumanTick(c, dt);
       if (NET.on && c && c.net && NET.G[c.id]) srvApplyPos(c, NET.G[c.id].inp);
     };
@@ -228,10 +231,22 @@ function createRoomVM(onSendToGuest, onMatchEnd) {
       if (!target || target === shooter || target.dead || target.hp <= 0 || target.gone || target.dh) return;
       if (gmode === 'duel' && sameTm(target, shooter)) return;
       if (target.dsh > 0 || target.abI > 0) return;
-      var dmg = Math.max(0, Math.min(1000, +d.d || 0));
+      var now = performance.now();
+      var gk = (d.w !== undefined) ? (d.w | 0) : (shooter.gk | 0);
+      var wObj = (typeof WEAPONS !== 'undefined' && WEAPONS[gk]) ? WEAPONS[gk] : null;
+      // Prevent burst/lag-spike hit stacking: cap per-hit rate per shooter->target pair (except shotgun pellets)
+      var isShotgun = !!(wObj && wObj.pel > 1);
+      var kPair = '_lh_' + shooter.id;
+      if (!isShotgun && target[kPair] && (now - target[kPair]) < 45) return;
+      target[kPair] = now;
+      var maxDmg = 180;
+      if (wObj && gmode === 'duel' && !wObj.snp && !wObj.b3) {
+        maxDmg = Math.max(40, (wObj.dmg || 40) * 1.6);
+      }
+      var dmg = Math.max(0, Math.min(maxDmg, +d.d || 0));
       if (dmg <= 0) return;
       var dealt = armHit(target, dmg * GUN_DMG * upA(target));
-      target.hp -= dealt;
+      target.hp = Math.max(0, target.hp - dealt);
       target.nh = 0;
       revCancel(target);
       splat(target, 6, d.vx || 0);

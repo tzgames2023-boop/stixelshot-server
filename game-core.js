@@ -8858,6 +8858,7 @@ function netLoop(n){
   if(!b._loc){if(b.gr)b.vy+=b.gr*dt;b.x+=b.vx*dt;b.y+=b.vy*dt;b.life-=dt;return}
   if(b.gr)b.vy+=b.gr*dt;if(b.sek)seekSteer(b,dt,foes.concat(allies));
   var px=b.x,py=b.y;b.x+=b.vx*dt;b.y+=b.vy*dt;b.life-=dt;
+  if(b.x<-40||b.x>WW+40||b.y<-700||b.y>H+100){b.life=0;return}
   if(b.gr&&b.vy>0){for(var pi=0;pi<plats.length;pi++){var pl=plats[pi];if(b.x>platLo(pl)&&b.x<platHi(pl)&&py<=pl.y&&b.y>=pl.y){if(b.rk||b.pk||b.rz||b.gl)(b.pk?pkFx:b.rz?rzFx:b.gl?glFx:rpgFx)(b.x,b.y);b.life=0;break}}}
   if(b.life<=0)return;
   var tg=foes.concat(allies);
