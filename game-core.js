@@ -4572,7 +4572,8 @@ function camTarget(){if(bgOn&&roundT>0&&rwin){return{x:rwin.x,y:rwin.y-30,z:1.08
  // nearby crates/drops stay in frame; ignore drops that are too far from the fighters
  var bx0=x0,bx1=x1,by0=y0,by1=y1;
  MD.forEach(function(m){if(m.got)return;if(m.x<bx0-420||m.x>bx1+420||m.ty<by0-260||m.ty>by1+260)return;x0=Math.min(x0,m.x-20);x1=Math.max(x1,m.x+20);y0=Math.min(y0,m.ty-45);y1=Math.max(y1,m.ty+4)});
-  var _isMultiDuel=(gmode==='duel'&&np>2&&!bgOn);
+  var _isBigMap=((typeof MAPMAX!=='undefined'&&MAPMAX&&MAPMAX[mapSel])||8)>=8;
+  var _isMultiDuel=(gmode==='duel'&&np>2&&!bgOn&&_isBigMap);
   var cx=(x0+x1)/2,cy=(y0+y1)/2;
   if(_isMultiDuel&&a.length>2){
    var bestG=null,bestD=1e18;
@@ -6707,7 +6708,7 @@ if(!P.dead&&!P.dh&&!P.tpFall){if(P.sc){x.save();x.translate(P.x,P.y);x.scale(P.s
 var gctx=$('gunc').getContext('2d'),gctx2=$('gunc2')?$('gunc2').getContext('2d'):null,hctx=$('headc').getContext('2d');
 var HEAD=['....XXXX....','..XXXXXXXX..','.XXXXXXXXXX.','.XXXXXXXXXX.','XXXXXXXXXXXX','XXXXXXXXXXXX','XXXXXXXXXXXX','XXXXXXXXXXXX','.XXXXXXXXXX.','.XXXXXXXXXX.','..XXXXXXXX..','....XXXX....'];
 function drawOffBubbles(){
- if(!run||bgOn||!P||typeof cam==='undefined'||(MAPMAX[mapSel]||8)<8)return;
+ if(!run||bgOn||!P||typeof cam==='undefined'||((typeof MAPMAX!=='undefined'&&MAPMAX&&MAPMAX[mapSel])||8)<8)return;
  var list=[P].concat(foes,allies);
  var halfW=W/(2*cam.z),halfH=H/(2*cam.z),pad=36,r=26;
  var lft=cam.x-halfW,rgt=cam.x+halfW,top=cam.y-halfH,bot=cam.y+halfH;
@@ -7134,7 +7135,7 @@ function noContest(){govAbort();paused=false;hidePause();run=false;HELI=null;sto
  $('t').textContent='NO CONTEST';$('d').textContent='Final: '+sc.slice(0,np).map(function(v,j){return (j?nm2(j):'Player 1')+' '+v+(stkOn()?(v===1?' stock':' stocks'):'')+' ('+kl[j]+'K '+asl[j]+'A)'}).join('   ');
  if(DWV.active){DWV.k+=(kl[0]|0);DWV.a+=(asl[0]|0);if(DWV.st&&DWV.st[0]){DWV.st[0].k+=(kl[0]|0);DWV.st[0].a+=(asl[0]|0)}if(DWV.fm&&DWV.st&&DWV.st[1]){DWV.st[1].k+=(kl[1]|0);DWV.st[1].a+=(asl[1]|0)}dwvShowLoss();return}else if(rkOn){$('t').textContent='FORFEIT';$('d').textContent=rkApplyMatch(false)}showEarned(runGold,0);$('go').textContent='Play again';menuMusicOn();mmLobby()}
 var quitCdUntil=0;
-function toMenu(){if((!paused&&!onPaused)||govLeaving)return;if(NET.on&&onPaused){hidePause();try{netEnd()}catch(e){}return}quitCdUntil=performance.now()+1000;if(CHAL.on){chQuitToMenu();return}if(stageOn&&run){govLeave();return}if(run&&gmode==='duel'&&!NET.on&&!TUT.on){noContest();return}toMenu2()}
+function toMenu(){if((!paused&&!onPaused)||govLeaving)return;if(NET.on&&onPaused){hidePause();try{if(ON.ws&&ON.ws.readyState===1)ON.ws.send(JSON.stringify({t:'leave_match'}))}catch(e){}try{netCleanup()}catch(e){}ON.wait=true;try{stopMusic();menuMusicOn()}catch(e){}mmShow('duel');toast('WAITING FOR MATCH TO END');return}quitCdUntil=performance.now()+1000;if(CHAL.on){chQuitToMenu();return}if(stageOn&&run){govLeave();return}if(run&&gmode==='duel'&&!NET.on&&!TUT.on){noContest();return}toMenu2()}
 function toMenu2(){quitCdUntil=performance.now()+1000;govAbort();paused=false;hidePause();run=false;if(bgOn){bgOn=false;bgSearch=0;np=Math.min(8,Math.max(2,(window._bgPrevNpD||npD)|0||2));npD=np}document.body.classList.remove('inbg');coreOn=false;CORE=null;CORES=[];CORE_DROPS=[];coreBits=0;coreHoldR=0;if(CHAL.on)chEndCleanup();if(DWV.active)dwvRestore();try{tutOff()}catch(e){}stopMusic();try{if(AC&&AC.state==='suspended')AC.resume()}catch(e){}menuMusicOn();$('t').textContent=T0;$('d').textContent=D0;$('go').textContent='Start';mmShow('main');try{ui()}catch(e){}}
 // Options from the pause menu: opens the normal options screen over the paused game; BACK returns to the pause menu
 function pauseOpts(){if((!paused&&!onPaused)||optFromPause||mmS!=='game')return;optFromPause=true;hidePause();mmSnd('ok');mmGo(function(){mmShow('opts')})}
@@ -8742,7 +8743,7 @@ function netQuit(){
  mmShow('online');
  try{onSet('HOST A ROOM OR JOIN ONE FROM THE LIST');onRender()}catch(e){}
 }
-addEventListener('keydown',function(e){if(NET.on&&run&&e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();netQuit()}},true);
+addEventListener('keydown',function(e){if(NET.on&&run&&e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();if(!e.repeat){if(onPaused)resumeGame();else showPause()}}},true);
 // host: drop guests that stopped sending anything (closed laptop, dead connection)
 setInterval(function(){if(!NET.on||NET.role!=='host')return;var n=performance.now();NET.G.forEach(function(g){if(!g.left&&n-g.inT>7000)netGuestLeft(g)})},1000);
 
@@ -13178,10 +13179,10 @@ function dwRoom(B){
  if(H){var bt=[];
   if(!ENDL){var md=dwBtn('MODE: '+(dwTeams?'TEAMS':'FREE FOR ALL'),dwTeams?'on':'');md.onclick=function(){dwTeams=!dwTeams;for(var q=0;q<np;q++)tms[q]=dwTeams?q%2:q;dwRender()};bt.push(md);}
   else if(!coreOn){var dwb=dwBtn('ENDLESS: '+(DWV.on?'DUEL WAVES':'WAVES'),DWV.on?'on':'');dwb.onclick=function(){dwvSet(!DWV.on);mmSnd('mv');dwRender()};bt.push(dwb);}
-  var go=dwBtn('START MATCH','go');go.onclick=function(){if(mmS!=='duel')return;if(!ENDL&&ON.myMv<0&&!ON._votedOnce){voteOpenOnline(Math.max(2,S.length),function(){ON._votedOnce=1;netHostGo()});return}ON._votedOnce=0;netHostGo()};bt.push(go);dwRow(B,bt);
-  dwNote(B,onOpenG().length?'Guests pick their own gun and vote for a map. Most votes wins, ties are random.':'You can start now and friends can still join with the room code. They wait in the lobby until the match ends.')}
+  var go=dwBtn(ON.wait?'WAITING FOR MATCH TO END':'START MATCH',ON.wait?'':'go');go.onclick=function(){if(mmS!=='duel')return;if(ON.wait){toast('WAITING FOR MATCH TO END');return}if(!ENDL&&ON.myMv<0&&!ON._votedOnce){voteOpenOnline(Math.max(2,S.length),function(){ON._votedOnce=1;netHostGo()});return}ON._votedOnce=0;netHostGo()};bt.push(go);dwRow(B,bt);
+  dwNote(B,ON.wait?'Waiting for match to end. Once everyone leaves, the match is canceled automatically.':(onOpenG().length?'Guests pick their own gun and vote for a map. Most votes wins, ties are random.':'You can start now and friends can still join with the room code. They wait in the lobby until the match ends.'))}
  else{var inf=document.createElement('div');inf.className='dstat';inf.textContent=(ENDL?'ENDLESS CO-OP':(C.fmt?'TEAMS':'FREE FOR ALL')+(C.sty?' - STOCKS':'')+' - REVIVES '+(C.rv?'ON':'OFF'))+' - '+MAPS[C.map].n.toUpperCase();B.appendChild(inf);
-  dwNote(B,(ON.wait?'Lobby joined - waiting for the game to end. ':'Waiting for the host to start the match. ')+'Use the arrows on your own fighter to pick your gun.')}}
+  dwNote(B,(ON.wait?'Waiting for match to end. ':'Waiting for the host to start the match. ')+'Use the arrows on your own fighter to pick your gun.')}}
 var dwJp={};
 function padHas(i){for(var k in padMap)if(padMap[k]===i)return true;return false}
 setInterval(function(){if(dwOn||mmS!=='duel'||run||dwStep!==1||VT.on)return;padList().forEach(function(g){

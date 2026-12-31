@@ -550,8 +550,15 @@ function leaveRoom(client) {
   if (idx >= 0) r.players.splice(idx, 1);
 
   if (r.vm) {
+    client.inMatch = false;
     r.vm.guestLeft(client.id);
-    if (r.players.length === 0) {
+    if (!r.players.some(p => p.inMatch)) {
+      r.vm.destroy();
+      r.vm = null;
+      r.playing = false;
+      if (r.players.length === 0) rooms.delete(r.code);
+      else broadcastLobby(r);
+    } else if (r.players.length === 0) {
       r.vm.destroy();
       r.vm = null;
       r.playing = false;
@@ -1055,17 +1062,33 @@ wss.on('connection', (ws) => {
       broadcastLobby(r);
       return;
     }
+    if (t === 'leave_match') {
+      if (!r.vm) return;
+      client.inMatch = false;
+      r.vm.guestLeft(client.id);
+      if (!r.players.some(p => p.inMatch)) {
+        r.vm.destroy();
+        r.vm = null;
+        r.playing = false;
+        broadcastLobby(r);
+      } else {
+        broadcastLobby(r);
+      }
+      return;
+    }
     if (t === 'start' && isLeader && !r.vm) {
       const cfg = Object.assign({}, r.cfg, d.cfg || {});
       r.cfg = cfg;
       r.playing = true;
+      for (const p of r.players) p.inMatch = true;
       r.vm = createRoomVM(
         (targetId, msg) => {
-          const p = r.players.find(x => x.id === targetId);
+          const p = r.players.find(x => x.id === targetId && x.inMatch);
           if (p) send(p.ws, msg);
         },
         () => {
           r.playing = false;
+          for (const p of r.players) p.inMatch = false;
           if (r.vm) { r.vm.destroy(); r.vm = null; }
           if (r.players.length > 0) broadcastLobby(r);
           else rooms.delete(r.code);
