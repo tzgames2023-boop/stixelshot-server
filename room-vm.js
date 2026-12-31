@@ -237,7 +237,7 @@ function createRoomVM(onSendToGuest, onMatchEnd) {
       // Prevent burst/lag-spike hit stacking: cap per-hit rate per shooter->target pair (except shotgun pellets)
       var isShotgun = !!(wObj && wObj.pel > 1);
       var kPair = '_lh_' + shooter.id;
-      if (!isShotgun && target[kPair] && (now - target[kPair]) < 45) return;
+      if (!isShotgun && target[kPair] && (now - target[kPair]) < 20) return;
       target[kPair] = now;
       var maxDmg = 180;
       if (wObj && gmode === 'duel' && !wObj.snp && !wObj.b3) {
