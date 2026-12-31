@@ -358,7 +358,7 @@ function createRoomVM(onSendToGuest, onMatchEnd) {
           }
         };
       });
-      var endl = cfg.m === 'endless', isDwv = !!(endl && cfg.dwv && !cfg.core), cap = endl ? 4 : 8, nh = G.length;
+      var endl = cfg.m === 'endless', isDwv = !!(cfg.dwv && !cfg.core), cap = endl ? 4 : 8, nh = G.length;
       if (isDwv) {
         if (nh > 4) nh = 4;
         var cpuN = Math.min(4, nh);
@@ -392,10 +392,12 @@ function createRoomVM(onSendToGuest, onMatchEnd) {
       } else if (endl) { for (var i = 0; i < 8; i++) tms[i] = i; }
       else {
         var f = cfg.fmt | 0; if (f === 2 && nc === 0) f = 0;
-        if (Array.isArray(cfg.tms) && cfg.tms.length >= 2) {
+        if (f === 0) {
+          for (var i = 0; i < 8; i++) tms[i] = i;
+        } else if (f === 1 && Array.isArray(cfg.tms) && cfg.tms.length >= 2) {
           for (var i = 0; i < 8; i++) tms[i] = Math.max(0, Math.min(7, (cfg.tms[i] | 0)));
         } else {
-          for (var i = 0; i < 8; i++) tms[i] = f === 0 ? i : f === 1 ? i % 2 : (i < nh ? 0 : 1);
+          for (var i = 0; i < 8; i++) tms[i] = f === 1 ? (i < Math.ceil(n / 2) ? 0 : 1) : (i < nh ? 0 : 1);
         }
       }
       if (!isDwv) {

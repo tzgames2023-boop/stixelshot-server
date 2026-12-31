@@ -2573,11 +2573,11 @@ function dwvAfter(){var m0=Math.max.apply(null,sc.slice(0,np)),wt0=stkOn()?STK.w
  if(DWV.fm&&DWV.st&&DWV.st[1]){DWV.st[1].k+=(kl[1]|0);DWV.st[1].a+=(asl[1]|0)}
  if(won){DWV.n++;if(DWV.n>DWV.best)DWV.best=DWV.n;dwvSave();if(hum[0]){dailyAdd('match',1);dailyAdd('win',1);addGold(WIN_G)}dwvNext();return false}
  if(draw){dwvNext();return false}
- if(NET.on&&NET.role==='host'){DWV.active=0;netEnd();return false}
+ if(NET.on&&NET.role==='host'){var _dwvEnd={t:'end',dwv:1,n:DWV.n|0,best:DWV.best|0,k:DWV.k|0,a:DWV.a|0,fm:DWV.fm?1:0,st:DWV.st,msg:dwvSummary()};DWV.active=0;NET.G.forEach(function(g){if(!g.left)try{g.c.send(_dwvEnd)}catch(e){}});netCleanup();if(typeof SRV_ON_END==='function')SRV_ON_END(_dwvEnd.msg);else onBackToRoom(_dwvEnd.msg);return false}
  matchPaid=true;if(hum[0])dailyAdd('match',1);
  run=false;HELI=null;stopMusic();mpReset();try{if(music)music.currentTime=0}catch(e){}
  dwvShowLoss();return false}
-function dwvNext(){var rg=runGold;stopMusic();mpReset();try{if(music)music.currentTime=0}catch(e){}var mg=(DWV.fm&&!hum[1]&&cpuGuns[1]!==undefined)?cpuGuns[1]:undefined;cpuGuns=[];if(mg!==undefined)cpuGuns[1]=mg;startNow();runGold=rg;try{mgBegin()}catch(e){}setTimeout(function(){if(DWV.active&&run)try{toastL('MATCH '+(DWV.n+1),2600)}catch(e){}},500)}
+function dwvNext(){var rg=runGold;stopMusic();mpReset();try{if(music)music.currentTime=0}catch(e){}var mg=(DWV.fm&&!hum[1]&&cpuGuns[1]!==undefined)?cpuGuns[1]:undefined;cpuGuns=[];if(mg!==undefined)cpuGuns[1]=mg;startNow();if(NET.on&&NET.role==='host')try{netSendMap()}catch(e){}runGold=rg;try{mgBegin()}catch(e){}setTimeout(function(){if(DWV.active&&run)try{toastL('MATCH '+(DWV.n+1),2600)}catch(e){}},500)}
 
 // ---- RANKED MODE: Duel Points (DP), 5 placement matches, Elo-style gain/loss, Pixil -> Stixil & Apex (Top 100)
 var RK_KEY='stixelshot.ranked',RK={dp:0,m:0,w:0,l:0,pw:0,top100:0},rkOn=false,rkOppDP=0,rkOppName='RIVAL',rkBk=null;
@@ -7671,7 +7671,7 @@ function onSlots(){var nh=onNH(),mx=dwMax(),i;
  ON.nhPrev=nh;if(np<nh)np=nh;if(np<dwMin())np=dwMin();if(np>mx)np=mx;
  for(i=0;i<8;i++)hum[i]=i<nh?1:0;
  if(gmode==='duel')npD=np;else npE=np}
-function onCfgNow(){if(CQ.on)return{m:'duel',map:(ON.cfg&&ON.cfg.map)|0,fmt:(CQ.sz===5?0:1),rv:1,sty:0,cpu:0,dif:2};var nh=onNH(),isE=(gmode==='endless');return{m:'duel',map:mapSel,fmt:(isE||dwTeams)?1:0,tms:isE?[0,0,1,1,0,0,1,1]:tms.slice(0,8),rv:revDuel?1:0,sty:duelStyle==='stocks'?1:0,cpu:isE?Math.max(0,4-nh):Math.max(0,np-nh),dif:dfs[nh]===undefined?2:dfs[nh],ft:duelFT,stk:duelStk,tl:duelTL,ff:duelFF?1:0,dr:duelDrops?1:0,hz:duelHaz?1:0,mu:duelMut?1:0,ch:duelChute?1:0,dk:Object.assign({},duelKinds),cz:Object.assign({},duelCrazy),core:0,dwv:0}}
+function onCfgNow(){if(CQ.on)return{m:'duel',map:(ON.cfg&&ON.cfg.map)|0,fmt:(CQ.sz===5?0:1),rv:1,sty:0,cpu:0,dif:2};var nh=onNH(),isE=(gmode==='endless'),isD=(isE&&!!DWV.on);return{m:'duel',map:mapSel,fmt:(isE||dwTeams)?1:0,tms:isE?[0,0,1,1,0,0,1,1]:tms.slice(0,8),rv:(isD||revDuel)?1:0,sty:duelStyle==='stocks'?1:0,cpu:isE?Math.max(0,4-nh):Math.max(0,np-nh),dif:isD?(DWV.dif|0):(dfs[nh]===undefined?2:dfs[nh]),ft:isD?5:duelFT,stk:duelStk,tl:isD?45:duelTL,ff:isD?0:(duelFF?1:0),dr:isD?1:(duelDrops?1:0),hz:isD?1:(duelHaz?1:0),mu:isD?0:(duelMut?1:0),ch:duelChute?1:0,dk:Object.assign({},duelKinds),cz:Object.assign({},duelCrazy),core:0,dwv:isD?1:0}}
 function onSlotData(){var G=onOpenG(),nh=G.length+1,out=[],i;
  for(i=0;i<np;i++)out.push({k:i===0?0:i<nh?1:2,c:dwCol(i),g:i===0?(owned[priWi]?priWi:wi):i<nh?G[i-1].wi:hgun[i],sk:i===0?skinSel:i<nh?G[i-1].sk:fitFor(i)[0],bs:i===0?bskSel:i<nh?G[i-1].bs:fitFor(i)[1],d:dfs[i],e:gmode==='endless'?ecName(i):TN[tms[i]]});
  return out}
@@ -8665,7 +8665,7 @@ function netHostGo(){
  if(CQ.on)cqPre();
  var G=onOpenG();
  var real=dwOn===1;if(real)onSlots();var C=real?onCfgNow():ON.cfg,endl=false,cap=8,nh=1+G.length,nc=Math.max(0,Math.min(C.cpu|0,cap-nh)),n=nh+nc;if(C.m==='endless'){C.m='duel';C.fmt=1;nc=Math.max(0,4-nh);n=nh+nc;toast('ONLINE ENDLESS -> 2V2 DUEL')}if(n<2){nc=1;n=2}
- var vw=voteWinner(n);if(vw>=0){C.map=vw;if(real)selMap(vw);else ON.cfg.map=vw;try{toast('MAP VOTE: '+MAPS[vw].n.toUpperCase()+' WINS')}catch(e){}}else if(!endl){var rm=mapRndOk(n);C.map=rm;if(real)selMap(rm);else ON.cfg.map=rm}
+ var vw=C.dwv?-1:voteWinner(n);if(vw>=0){C.map=vw;if(real)selMap(vw);else ON.cfg.map=vw;try{toast('MAP VOTE: '+MAPS[vw].n.toUpperCase()+' WINS')}catch(e){}}else if(!endl){var rm=mapRndOk(n);C.map=rm;if(real)selMap(rm);else ON.cfg.map=rm}
  if(!mapOk(C.map,n)){var fm=mapFirstOk(n,C.map);C.map=fm;if(real)selMap(fm);else ON.cfg.map=fm}
  C.cpu=nc;C.mu=(mutQ()?MUTS.indexOf(mutCur()):-1);
  if(p1Rnd)pick(rndOwned());
@@ -8748,8 +8748,12 @@ function netEnd(){
  var gd=runGold>0?'\n+'+fmtG(runGold)+' GOLD EARNED':'';
  netCleanup();onBackToRoom(msg+gd);sfx('wave')}
 function netGotEnd(d){
+ var isDwv=!!(d&&d.dwv);
+ if(isDwv){DWV.n=d.n|0;if((d.best|0)>(DWV.best|0)){DWV.best=d.best|0;dwvSave()}DWV.k=d.k|0;DWV.a=d.a|0;DWV.fm=d.fm?1:0;if(Array.isArray(d.st))DWV.st=d.st}
  var msg=String(d.msg||'THE MATCH ENDED').slice(0,200)+(runGold>0?'\n+'+fmtG(runGold)+' GOLD EARNED':'');
- netCleanup();onBackToRoom(msg)}
+ netCleanup();
+ if(isDwv){dwvShowLoss();return}
+ onBackToRoom(msg)}
 function netQuit(){
  if(NET.role==='host'){NET.G.forEach(function(g){if(!g.left)try{g.c.send({t:'end',msg:'THE HOST LEFT THE MATCH'})}catch(e){}})}
  netCleanup();
@@ -12983,7 +12987,7 @@ var dwTeams=false;
 
 // ---- MAP VOTE (offline duels): after setup, every HUMAN votes for a map. CPUs never vote. Most votes wins, ties are random.
 var VT={on:0,cur:{},lk:{},res:0,t:0,els:[],online:0,onCb:null,n:0},vtJp={};
-function voteMode(){return gmode==='duel'&&!dwOn&&!stageOn&&!NET.on&&mmS==='duel'}
+function voteMode(){return gmode==='duel'&&!dwOn&&!stageOn&&!NET.on&&!DWV.active&&!DWV.on&&!dwvUi()&&mmS==='duel'}
 function voteMapOk(m){return mapOk(m,VT.online?VT.n:undefined)}
 function voteVoters(){var v=[];for(var i=0;i<np;i++)if(i===0||hum[i])v.push(i);return v}
 function voteOpen(){var vs=voteVoters();
@@ -13205,14 +13209,14 @@ function dwRoom(B){
    else{var dd=document.createElement('div');dd.className='dtag';dd.textContent='AI: '+DN[s.d];bx.appendChild(dd)}}
   col.appendChild(bx);cols.appendChild(col)})(i);
  B.appendChild(cols);if(r1.length)dwRows.push(r1);if(r2.length)dwRows.push(r2);if(r3.length)dwRows.push(r3);if(r4.length)dwRows.push(r4);
- if(!ENDL){var mineV=ON.myMv>=0?ON.myMv:-1,ttV=S.length;
+ if(!ENDL&&!DWV.on){var mineV=ON.myMv>=0?ON.myMv:-1,ttV=S.length;
   var vl=dwBtn('VOTE FOR MAP: '+(mineV>=0?MAPS[mineV].n.toUpperCase():'RANDOM / NONE'),mineV>=0?'on':'');
   vl.onclick=function(){voteOpenOnline(ttV)};
   dwRow(B,[vl]);dwNote(B,voteSummary())}
  if(H){var bt=[];
   if(!ENDL){var md=dwBtn('MODE: '+(dwTeams?'TEAMS':'FREE FOR ALL'),dwTeams?'on':'');md.onclick=function(){dwTeams=!dwTeams;for(var q=0;q<np;q++)tms[q]=dwTeams?q%2:q;dwRender()};bt.push(md);}
   else if(!coreOn){var dwb=dwBtn('ENDLESS: '+(DWV.on?'DUEL WAVES':'WAVES'),DWV.on?'on':'');dwb.onclick=function(){dwvSet(!DWV.on);mmSnd('mv');dwRender()};bt.push(dwb);}
-  var go=dwBtn(ON.wait?'WAITING FOR MATCH TO END':'START MATCH',ON.wait?'':'go');go.onclick=function(){if(mmS!=='duel')return;if(ON.wait){toast('WAITING FOR MATCH TO END');return}if(!ENDL&&ON.myMv<0&&!ON._votedOnce){voteOpenOnline(Math.max(2,S.length),function(){ON._votedOnce=1;netHostGo()});return}ON._votedOnce=0;netHostGo()};bt.push(go);dwRow(B,bt);
+  var go=dwBtn(ON.wait?'WAITING FOR MATCH TO END':'START MATCH',ON.wait?'':'go');go.onclick=function(){if(mmS!=='duel')return;if(ON.wait){toast('WAITING FOR MATCH TO END');return}if(!ENDL&&!DWV.on&&ON.myMv<0&&!ON._votedOnce){voteOpenOnline(Math.max(2,S.length),function(){ON._votedOnce=1;netHostGo()});return}ON._votedOnce=0;netHostGo()};bt.push(go);dwRow(B,bt);
   dwNote(B,ON.wait?'Waiting for match to end. Once everyone leaves, the match is canceled automatically.':(onOpenG().length?'Guests pick their own gun and vote for a map. Most votes wins, ties are random.':'You can start now and friends can still join with the room code. They wait in the lobby until the match ends.'))}
  else{var inf=document.createElement('div');inf.className='dstat';inf.textContent=(ENDL?'ENDLESS CO-OP':(C.fmt?'TEAMS':'FREE FOR ALL')+(C.sty?' - STOCKS':'')+' - REVIVES '+(C.rv?'ON':'OFF'))+' - '+MAPS[C.map].n.toUpperCase();B.appendChild(inf);
   dwNote(B,(ON.wait?'Waiting for match to end. ':'Waiting for the host to start the match. ')+'Use the arrows on your own fighter to pick your gun.')}}
