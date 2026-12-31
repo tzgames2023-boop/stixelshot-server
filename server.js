@@ -491,7 +491,58 @@ function broadcastLobby(r) {
   });
 }
 
+// ---- ONLINE LOBBIES (10 max: chat, 1v1 challenge, spectate) ----
+const lobbies = new Map();
+function lobbyPub(lb) {
+  return {
+    code: lb.code,
+    name: lb.name,
+    max: lb.max,
+    players: lb.players.map(p => ({ name: (p.hi && p.hi.n) || 'PLAYER', busy: p.lobBusy ? 1 : 0 })),
+  };
+}
+function lobbyListMsg() {
+  return { t: 'lobby_list', list: Array.from(lobbies.values()).map(lobbyPub) };
+}
+function broadcastLobbyList() {
+  const msg = lobbyListMsg();
+  for (const ws of wss.clients) {
+    if (ws.readyState === 1) send(ws, msg);
+  }
+}
+function sendLobbyState(lb) {
+  for (const p of lb.players) {
+    if (p.ws && p.ws.readyState === 1) {
+      send(p.ws, {
+        t: 'lobby_state',
+        lobby: {
+          code: lb.code,
+          name: lb.name,
+          max: lb.max,
+          players: lb.players.map(q => ({
+            name: (q.hi && q.hi.n) || 'PLAYER',
+            me: q.id === p.id ? 1 : 0,
+            busy: q.lobBusy ? 1 : 0,
+          })),
+        },
+      });
+    }
+  }
+}
+function leaveLobby(client) {
+  const lb = client.lobby;
+  if (!lb) return;
+  client.lobby = null;
+  client.lobBusy = 0;
+  const idx = lb.players.findIndex(p => p.id === client.id);
+  if (idx >= 0) lb.players.splice(idx, 1);
+  if (lb.players.length === 0) lobbies.delete(lb.code);
+  else sendLobbyState(lb);
+  broadcastLobbyList();
+}
+
 function leaveRoom(client) {
+  leaveLobby(client);
   const r = client.room;
   if (!r) return;
   client.room = null;
@@ -868,6 +919,96 @@ wss.on('connection', (ws) => {
     }
     if (t === 'leave') {
       leaveRoom(client);
+      return;
+    }
+
+    // ---- Online Lobbies (10 max) ----
+    if (t === 'lobby_list') {
+      send(ws, lobbyListMsg());
+      return;
+    }
+    if (t === 'lobby_create') {
+      leaveLobby(client);
+      const rawCode = String(d.code || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
+      const code = rawCode.length >= 4 ? rawCode : Math.random().toString(36).slice(2, 8).toUpperCase();
+      const name = String(d.name || ((client.hi && client.hi.n) || 'PLAYER') + "'s Lobby").trim().slice(0, 20);
+      const max = Math.max(2, Math.min(10, (d.max | 0) || 10));
+      let lb = lobbies.get(code);
+      if (!lb) {
+        lb = { code, name, max, players: [] };
+        lobbies.set(code, lb);
+      }
+      if (!lb.players.some(p => p.id === client.id) && lb.players.length < lb.max) {
+        lb.players.push(client);
+        client.lobby = lb;
+        client.lobBusy = 0;
+      }
+      sendLobbyState(lb);
+      broadcastLobbyList();
+      return;
+    }
+    if (t === 'lobby_join') {
+      const code = String(d.code || '').trim().toUpperCase().slice(0, 6);
+      const lb = lobbies.get(code);
+      if (!lb || lb.players.length >= lb.max) {
+        send(ws, { t: 'lobby_msg', from: 'LOBBY', txt: lb ? 'Lobby is full (10/10).' : 'Lobby not found.' });
+        return;
+      }
+      leaveLobby(client);
+      lb.players.push(client);
+      client.lobby = lb;
+      client.lobBusy = 0;
+      sendLobbyState(lb);
+      broadcastLobbyList();
+      return;
+    }
+    if (t === 'lobby_leave') {
+      leaveLobby(client);
+      return;
+    }
+    if (t === 'lobby_msg') {
+      const lb = client.lobby || lobbies.get(String(d.code || '').trim().toUpperCase());
+      const txt = String(d.txt || '').trim().slice(0, 100);
+      if (!lb || !txt) return;
+      const from = (client.hi && client.hi.n) || 'PLAYER';
+      for (const p of lb.players) {
+        if (p.id !== client.id && p.ws && p.ws.readyState === 1) {
+          send(p.ws, { t: 'lobby_msg', from, txt });
+        }
+      }
+      return;
+    }
+    if (t === 'lobby_1v1') {
+      const lb = client.lobby || lobbies.get(String(d.code || '').trim().toUpperCase());
+      if (!lb) return;
+      const toName = String(d.to || '');
+      const target = lb.players.find(p => ((p.hi && p.hi.n) || 'PLAYER') === toName && p.id !== client.id);
+      if (target && target.ws && target.ws.readyState === 1) {
+        send(target.ws, { t: 'lobby_1v1', code: lb.code, from: (client.hi && client.hi.n) || 'PLAYER' });
+      }
+      return;
+    }
+    if (t === 'lobby_1v1_acc') {
+      const lb = client.lobby || lobbies.get(String(d.code || '').trim().toUpperCase());
+      if (!lb) return;
+      const fromName = String(d.from || '');
+      const meName = (client.hi && client.hi.n) || 'PLAYER';
+      const challenger = lb.players.find(p => ((p.hi && p.hi.n) || 'PLAYER') === fromName && p.id !== client.id);
+      if (d.accept && challenger) {
+        client.lobBusy = 1;
+        challenger.lobBusy = 1;
+        sendLobbyState(lb);
+        send(challenger.ws, { t: 'lobby_msg', from: 'LOBBY', txt: meName + ' accepted your 1v1 challenge!' });
+        send(ws, { t: 'lobby_msg', from: 'LOBBY', txt: 'Accepted 1v1 vs ' + fromName + '!' });
+      } else if (challenger) {
+        send(challenger.ws, { t: 'lobby_msg', from: 'LOBBY', txt: meName + ' declined your 1v1 challenge.' });
+      }
+      return;
+    }
+    if (t === 'lobby_spec') {
+      const lb = client.lobby || lobbies.get(String(d.code || '').trim().toUpperCase());
+      if (!lb) return;
+      send(ws, { t: 'lobby_msg', from: 'LOBBY', txt: 'Spectate feed requested for ' + String(d.target || 'player') + '.' });
       return;
     }
 
