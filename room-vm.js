@@ -123,7 +123,7 @@ function createRoomVM(onSendToGuest, onMatchEnd) {
     },
     clearTimeout: (t) => { timers.delete(t); clearTimeout(t); },
     setInterval: (fn, ms, ...args) => {
-      const safeMs = (typeof ms === 'number' && ms > 0 && ms < 33) ? 33 : ms;
+      const safeMs = (typeof ms === 'number' && ms > 0 && ms < 20) ? 20 : ms;
       const t = setInterval(fn, safeMs, ...args);
       intervals.add(t);
       return t;
@@ -193,12 +193,11 @@ function createRoomVM(onSendToGuest, onMatchEnd) {
       } else {
         mouse.used = false;
       }
-      srvApplyPos(P, o);
     }
     function srvApplyPos(e, o) {
       if (!e || !o || e.dead || e.gone || e.dh || e.suck || (e.lt > 0) || freeze || countT > 0 || roundT > 0) return;
       if (typeof o.x === 'number' && typeof o.y === 'number' && isFinite(o.x) && isFinite(o.y)) {
-        if (Math.hypot(o.x - e.x, o.y - e.y) < 350) {
+        if (Math.hypot(o.x - e.x, o.y - e.y) < 600) {
           e.x = Math.max(10, Math.min(WW - 10, o.x));
           e.y = Math.max(-200, Math.min(H + 100, o.y));
           if (typeof o.vx === 'number' && isFinite(o.vx)) e.vx = o.vx;
@@ -266,19 +265,72 @@ function createRoomVM(onSendToGuest, onMatchEnd) {
       return res;
     };
     var _origLoop = loop;
-    loop = function(n) { srvSyncP0(); return _origLoop(n); };
+    loop = function(n) { srvSyncP0(); var _r = _origLoop(n); if (NET.on && NET.role === 'host' && P && NET.G[0] && !NET.G[0].left && NET.G[0].inp) srvApplyPos(P, NET.G[0].inp); return _r; };
     draw = function() {};
     ui = function() {};
     kfAdd = function() {};
     bloodOn = false;
     corpse = function() {};
+    function srvBroadcastFx(msg) {
+      if (!NET.on || !NET.G) return;
+      for (var _fi = 0; _fi < NET.G.length; _fi++) {
+        var _fg = NET.G[_fi];
+        if (_fg && !_fg.left && _fg.c && _fg.c.open) {
+          try { _fg.c.send(msg); } catch (e) {}
+        }
+      }
+    }
+    var _origShoot = shoot;
+    shoot = function(e, a, sp, dmg, life, pierce, kick) {
+      var _bl = bul.length;
+      _origShoot(e, a, sp, dmg, life, pierce, kick);
+      if (NET.on && NET.role === 'host' && bul.length > _bl) {
+        var _gk = (e === P && !P.cpu) ? wi : (e ? e.gk : 0);
+        for (var _bi = _bl; _bi < bul.length; _bi++) {
+          var _b = bul[_bi];
+          if (!_b) continue;
+          // Keep rockets, pumpkins, grenades, and seekers in s.b for authoritative explosions/steering
+          if (_b.rk || _b.pk || _b.gl || _b.rz || _b.sek) continue;
+          _b._fxSent = 1;
+          srvBroadcastFx({
+            t: 'fxshot',
+            x: Math.round(_b.x), y: Math.round(_b.y),
+            vx: Math.round(_b.vx), vy: Math.round(_b.vy),
+            gk: _gk | 0,
+            life: Math.max(0.05, Math.min(3, +_b.life || 1)),
+            tm: _b.team ? 1 : 0,
+            waf: _b.waf ? 1 : 0,
+            kun: _b.kun ? 1 : 0,
+          });
+        }
+      }
+    };
+    var _origZapFire = zapFire;
+    zapFire = function(e, a, dmg) {
+      var _zl = ZAP_FX.length;
+      _origZapFire(e, a, dmg);
+      if (NET.on && NET.role === 'host' && ZAP_FX.length > _zl) {
+        for (var _zi = _zl; _zi < ZAP_FX.length; _zi++) {
+          var _z = ZAP_FX[_zi];
+          if (!_z) continue;
+          srvBroadcastFx({
+            t: 'fxzap',
+            x1: Math.round(_z.x1), y1: Math.round(_z.y1),
+            x2: Math.round(_z.x2), y2: Math.round(_z.y2),
+            d: Math.max(0.08, Math.min(0.5, +_z.d || 0.2)),
+          });
+        }
+      }
+    };
     var _origNetHostSnap = netHostSnap;
     netHostSnap = function() {
       corpses.length = 0;
       limbs.length = 0;
       stains.length = 0;
       if (parts.length > 20) parts.splice(0, parts.length - 20);
-      return _origNetHostSnap();
+      var _savedBul = bul;
+      bul = _savedBul.filter(function(b) { return !b._fxSent; });
+      try { return _origNetHostSnap(); } finally { bul = _savedBul; }
     };
     function srvStartMatch(cfg, players) {
       // players: [{ id, wi, sk, bs, n }]
